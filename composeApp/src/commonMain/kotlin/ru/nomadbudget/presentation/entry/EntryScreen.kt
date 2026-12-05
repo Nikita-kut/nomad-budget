@@ -453,12 +453,17 @@ private fun EntryForm(
                 val choices = categoryChoices(state, categories, form.type)
                 val selectedChoice = selectedCategory?.let { cat ->
                     when {
-                        form.debt != null -> choices.firstOrNull { it.debt?.id == form.debt?.id }
+                        form.debt != null -> choices.firstOrNull { it.category.id == cat.id && it.debt?.id == form.debt?.id }
                         form.subcategory.isNotBlank() -> choices.firstOrNull { it.category.id == cat.id && it.subcategory.equals(form.subcategory.trim(), ignoreCase = true) && it.debt == null }
                             ?: CategoryChoice(cat, form.subcategory.trim(), isNew = true)
                         else -> choices.firstOrNull { it.category.id == cat.id && it.subcategory == null }
                     }
                 }
+                val selectedDebt = form.debt?.takeIf { debtCategory }
+                val debtPlan = selectedDebt?.takeIf { form.date in state.period }?.let { debt ->
+                    state.month.debts.firstOrNull { it.debt.id == debt.id }
+                }
+                val plannedPayment = debtPlan?.let { if (form.debtEarly) it.earlyPlanned else it.regularPlanned }
                 CategoryPicker(
                     label = if (form.type == EntryType.INCOME) "Категория дохода" else "Категория и подкатегория",
                     choices = choices,
@@ -499,6 +504,9 @@ private fun EntryForm(
                     isError = form.showErrors && selectedCategory == null,
                     supporting = when {
                         form.showErrors && selectedCategory == null -> "выбери категорию"
+                        selectedDebt != null && plannedPayment != null && !plannedPayment.isZero ->
+                            "По плану на месяц — ${MoneyFormat.format(plannedPayment, false)}"
+                        selectedDebt != null -> "Платёж учтётся в «Кредитах»"
                         selectedChoice?.isNew == true -> "новая подкатегория появится после записи"
                         else -> envelopeHint(state, selectedCategory, amount)
                     },
@@ -685,10 +693,10 @@ private fun categoryChoices(state: HomeState, categories: List<Category>, type: 
     categories.forEach { category ->
         add(CategoryChoice(category))
         if (type == EntryType.EXPENSE) {
-            val debtNames = if (state.isDebtCategory(category.id)) state.openDebts.map { it.name.lowercase() }.toSet() else emptySet()
+            val debtNames = if (state.isDebtCategory(category.id)) state.openDebts.map { it.name.trim().lowercase() }.toSet() else emptySet()
             if (debtNames.isNotEmpty()) state.openDebts.forEach { add(CategoryChoice(category, it.name, debt = it)) }
             state.activeSubcategories
-                .filter { it.categoryId == category.id && it.name.lowercase() !in debtNames }
+                .filter { it.categoryId == category.id && it.name.trim().lowercase() !in debtNames }
                 .sortedBy { it.name.lowercase() }
                 .forEach { add(CategoryChoice(category, it.name)) }
         }
