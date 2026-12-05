@@ -190,6 +190,15 @@ fun CategoryPicker(
                             modifier = if (indent) Modifier.padding(start = 20.dp) else Modifier,
                         )
                     },
+                    trailingIcon = if (choice.debt != null) {
+                        {
+                            Text(
+                                "Кредит",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else null,
                     onClick = { choose(choice) },
                     modifier = Modifier.fillMaxWidth().background(base),
                 )
