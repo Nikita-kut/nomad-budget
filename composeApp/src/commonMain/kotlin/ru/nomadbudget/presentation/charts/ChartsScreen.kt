@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import ru.nomadbudget.presentation.components.ChartPeriod
 import ru.nomadbudget.presentation.components.EmptyHint
 import ru.nomadbudget.presentation.components.Hints
 import ru.nomadbudget.presentation.components.SectionTitle
+import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.components.StatTile
 import ru.nomadbudget.presentation.components.TileRow
 import ru.nomadbudget.presentation.components.Ui
@@ -179,7 +179,7 @@ fun ChartsScreen(state: HomeState, wide: Boolean = false) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionTitle("Расходы по категориям", hint = "доля от всех расходов", info = Hints.CHART_CATEGORIES, modifier = Modifier.weight(1f))
                 MONTH_PERIODS.forEachIndexed { index, period ->
-                    FilterChip(selected = categoryPeriod == index, onClick = { categoryPeriod = index }, label = { Text(period.label) })
+                    SelectionChip(selected = categoryPeriod == index, onClick = { categoryPeriod = index }, label = period.label)
                 }
             }
         }

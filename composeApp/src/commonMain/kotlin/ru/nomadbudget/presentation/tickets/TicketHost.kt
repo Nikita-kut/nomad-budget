@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
@@ -55,6 +54,7 @@ import ru.nomadbudget.domain.repository.TicketKind
 import ru.nomadbudget.domain.repository.TicketRepository
 import ru.nomadbudget.platformName
 import ru.nomadbudget.presentation.components.PrimaryButton
+import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.format.AmountMask
 import ru.nomadbudget.presentation.format.CaptureMask
 import ru.nomadbudget.presentation.theme.AppTheme
@@ -241,7 +241,7 @@ fun TicketDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TicketKind.entries.forEach { option ->
-                        FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.title) })
+                        SelectionChip(selected = kind == option, onClick = { kind = option }, label = option.title)
                     }
                 }
                 OutlinedTextField(

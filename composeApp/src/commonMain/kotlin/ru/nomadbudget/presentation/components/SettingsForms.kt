@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +39,7 @@ fun DayChips(days: IntRange, selected: Set<Int>, modifier: Modifier = Modifier, 
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         days.forEach { day ->
-            FilterChip(selected = day in selected, onClick = { onToggle(day) }, label = { Text(day.toString()) })
+            SelectionChip(selected = day in selected, onClick = { onToggle(day) }, label = day.toString())
         }
     }
 }
@@ -53,7 +52,7 @@ fun StartDayPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = 
 @Composable
 fun IncomeDaysEditor(days: Set<Int>, onChange: (Set<Int>) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilterChip(selected = days.isEmpty(), onClick = { onChange(emptySet()) }, label = { Text("нерегулярно") })
+        SelectionChip(selected = days.isEmpty(), onClick = { onChange(emptySet()) }, label = "нерегулярно")
         DayChips(1..MAX_INCOME_DAY, days) { day -> onChange(if (day in days) days - day else days + day) }
     }
 }
