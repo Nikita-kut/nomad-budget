@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
@@ -212,7 +211,7 @@ fun ChartPanel(
                     hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 periods.forEachIndexed { index, period ->
-                    FilterChip(selected = index == periodIndex, onClick = { periodIndex = index }, label = { Text(period.label) })
+                    SelectionChip(selected = index == periodIndex, onClick = { periodIndex = index }, label = period.label)
                 }
                 OutlinedIconButton(onClick = { zoom = (visible + step).coerceAtMost(count) }, enabled = visible < count, modifier = Modifier.size(32.dp)) { Text("−") }
                 OutlinedIconButton(onClick = { zoom = (visible - step).coerceAtLeast(lower) }, enabled = visible > lower, modifier = Modifier.size(32.dp)) { Text("+") }

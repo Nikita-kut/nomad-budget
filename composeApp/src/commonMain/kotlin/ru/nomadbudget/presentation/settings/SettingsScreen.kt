@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +53,7 @@ import ru.nomadbudget.presentation.access.MIN_PASSWORD
 import ru.nomadbudget.domain.repository.AccessRepository
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
+import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.components.StartDayPicker
 import ru.nomadbudget.presentation.components.TrashIconButton
 import ru.nomadbudget.presentation.components.Ui
@@ -232,7 +232,7 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(Ui.CardPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
-                        FilterChip(selected = theme.mode == mode, onClick = { theme.set(mode) }, label = { Text(themeLabel(mode)) })
+                        SelectionChip(selected = theme.mode == mode, onClick = { theme.set(mode) }, label = themeLabel(mode))
                     }
                 }
             }

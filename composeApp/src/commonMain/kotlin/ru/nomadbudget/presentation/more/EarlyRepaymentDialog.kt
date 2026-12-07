@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import ru.nomadbudget.domain.model.Money
 import ru.nomadbudget.presentation.components.AppModal
 import ru.nomadbudget.presentation.components.DateField
 import ru.nomadbudget.presentation.components.Dropdown
+import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.format.DateFormat
 import ru.nomadbudget.presentation.format.MoneyFormat
 import ru.nomadbudget.presentation.format.ThousandsVisualTransformation
@@ -123,7 +123,7 @@ fun EarlyRepaymentDialog(
         Text("Что сделал банк", style = MaterialTheme.typography.labelMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MODES.forEach { (value, label) ->
-                FilterChip(selected = mode == value, onClick = { modeChosen = value }, label = { Text(label) })
+                SelectionChip(selected = mode == value, onClick = { modeChosen = value }, label = label)
             }
         }
         when (mode) {
