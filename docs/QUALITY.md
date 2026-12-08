@@ -64,6 +64,7 @@ NOMAD_OWNER_EMAIL=<почта владельца> python3 tools/quality/reconcil
 ## Тесты интерфейса
 
 - Экраны тестируются в вебе: `composeApp/src/wasmJsTest`, `runComposeUiTest` (v2) в headless Chrome, вместе с остальными тестами (`wasmJsBrowserTest`). Экраны общие для веба и Android, поэтому один тест покрывает оба.
+- Веб-оболочка (`index.html`, `sw.js`) проверяется `tools/web/test_boot_page.py`: сбой старта показывает причину и кнопки, скелетон не исчезает в пустоту, кеш service worker версионируется, сеть откатывается на кеш. Сами проверки в браузере — глазами (RELEASE_CHECKLIST).
 - На Android-хосте `runComposeUiTest` без Robolectric не работает. Robolectric — новая зависимость, решение за владельцем.
 - Ключевым элементам новых экранов — `Modifier.testTag` с константами рядом с экраном (пример — `LoginTags`).
 - Для сквозного прогона: Compose Web строит дерево доступности внутри shadow root (`textbox`, `button` с текстом), браузерные инструменты видят его через `shadowRoot`.

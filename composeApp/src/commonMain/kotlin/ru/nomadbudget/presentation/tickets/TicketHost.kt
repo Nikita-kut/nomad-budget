@@ -44,9 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import ru.nomadbudget.core.config.AppConfig
 import ru.nomadbudget.domain.repository.KeyValueStore
 import ru.nomadbudget.domain.repository.TicketDraft
@@ -61,6 +64,7 @@ import ru.nomadbudget.presentation.theme.AppTheme
 
 const val TICKET_BUTTON_KEY = "ticket_button_hidden"
 const val MAX_TICKET_BODY = 2000
+const val SEND_TIMEOUT_MS = 60_000L
 
 object TicketTags {
     const val BUTTON = "ticket.button"
@@ -68,10 +72,12 @@ object TicketTags {
     const val NO_MARK = "ticket.nomark"
     const val BODY = "ticket.body"
     const val SEND = "ticket.send"
+    const val CANCEL = "ticket.cancel"
     const val ATTACH = "ticket.attach"
     const val SHOW_AMOUNTS = "ticket.amounts"
     const val BLUR = "ticket.blur"
     const val RESULT = "ticket.result"
+    const val NO_SCREENSHOT = "ticket.noshot"
 }
 
 class TicketLauncher {
@@ -120,7 +126,7 @@ fun TicketHost(
             CaptureMask.active = !showAmounts
             withFrameNanos { }
             withFrameNanos { }
-            softwareCopy(layer.toImageBitmap())
+            fitTo(softwareCopy(layer.toImageBitmap()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -147,10 +153,15 @@ fun TicketHost(
     }
 
     Box(modifier = Modifier.fillMaxSize().onSizeChanged { size = it }) {
+        val recording = step != Step.Idle
         Box(
             modifier = Modifier.fillMaxSize().drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
+                if (recording) {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                } else {
+                    drawContent()
+                }
             },
         ) { content() }
 
@@ -220,6 +231,7 @@ fun TicketDialog(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf<Long?>(null) }
+    var sendJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val markColor = AppTheme.colors.bad
     val preview = remember(source, blur, mark, markColor) { source?.let { runCatching { composeScreenshot(it, mark, blur, markColor) }.getOrNull() } }
@@ -267,6 +279,14 @@ fun TicketDialog(
                         CheckRow(if (mark != null) "Размыть всё, кроме отмеченного места" else "Размыть весь скриншот", blur, TicketTags.BLUR) { blur = it }
                     }
                 }
+                if (raw == null) {
+                    Text(
+                        "Скриншот не получился — можно отправить без него.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(TicketTags.NO_SCREENSHOT),
+                    )
+                }
                 Text(
                     "Вместе с текстом уйдёт: ${tech.values.joinToString(" · ")}. Суммы — только если ты их показал на скриншоте.",
                     style = MaterialTheme.typography.bodySmall,
@@ -278,7 +298,7 @@ fun TicketDialog(
         confirmButton = {
             PrimaryButton(
                 onClick = {
-                    scope.launch {
+                    sendJob = scope.launch {
                         busy = true
                         error = null
                         try {
@@ -288,7 +308,11 @@ fun TicketDialog(
                             } else {
                                 null
                             }
-                            sent = onSend(TicketDraft(kind, body, null, mark?.x, mark?.y, tech, png))
+                            sent = withTimeout(SEND_TIMEOUT_MS) {
+                                onSend(TicketDraft(kind, body, null, mark?.x, mark?.y, tech, png))
+                            }
+                        } catch (e: TimeoutCancellationException) {
+                            error = "За минуту не отправилось. Проверь связь и попробуй ещё раз; перед повтором загляни в «Ещё» → «Мои обращения» — обращение могло дойти."
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -302,7 +326,20 @@ fun TicketDialog(
                 modifier = Modifier.testTag(TicketTags.SEND),
             ) { Text(if (busy) "Отправляю…" else "Отправить") }
         },
-        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Отмена") } },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    if (busy) {
+                        sendJob?.cancel()
+                        sendJob = null
+                        error = "Отправка остановлена — текст остался в окне."
+                    } else {
+                        onClose()
+                    }
+                },
+                modifier = Modifier.testTag(TicketTags.CANCEL),
+            ) { Text(if (busy) "Остановить отправку" else "Отмена") }
+        },
     )
 }
 

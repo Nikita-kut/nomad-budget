@@ -136,9 +136,16 @@ kotlin {
 tasks.named<ProcessResources>("wasmJsProcessResources") {
     val prefix = nomadEnv.map(::storagePrefix)
     val nameSuffix = nomadEnv.map { if (it == "prod") "" else " ($it)" }
+    val buildId = nomadVersion.map { it.removePrefix("v") }
     inputs.property("storagePrefix", prefix)
     inputs.property("nameSuffix", nameSuffix)
-    filesMatching(listOf("index.html", "manifest.webmanifest")) {
-        filter { line -> line.replace("@STORAGE_PREFIX@", prefix.get()).replace("@NAME_SUFFIX@", nameSuffix.get()) }
+    inputs.property("buildId", buildId)
+    filesMatching(listOf("index.html", "manifest.webmanifest", "sw.js")) {
+        filter { line ->
+            line
+                .replace("@STORAGE_PREFIX@", prefix.get())
+                .replace("@NAME_SUFFIX@", nameSuffix.get())
+                .replace("@BUILD_ID@", buildId.get())
+        }
     }
 }

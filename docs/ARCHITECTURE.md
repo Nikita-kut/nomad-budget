@@ -37,8 +37,15 @@ tools/rates/           fetch_rates.py (курсы раз в сутки), bank_wa
                        и Telegram-бот; Python stdlib, запуск из GitHub Actions. Описание — BANK_RATE_WATCH.md
 ```
 
-## Правила слоёв
+## Веб-оболочка
 
+`composeApp/src/wasmJsMain/resources` — всё, что видит браузер до старта Compose (D-56):
+- `index.html` — скелетон загрузки, экран сбоя старта с причиной и сведениями (версия, адрес без хеша, время, браузер, экран, сеть, service worker, объём данных), пересылка клавиш в canvas. `composeApp.js` подключается в конце страницы: при медленной сети скелетон виден сразу, а не пустой экран.
+- `sw.js` — service worker: файлы сборки с хешем в имени (`/hash.wasm`, иконки) — из кеша, остальное — сеть с таймаутом 4 с и откатом на кеш; кеш версионируется по сборке.
+- `manifest.webmanifest` — установка на домашний экран.
+Токены `@STORAGE_PREFIX@`, `@NAME_SUFFIX@`, `@BUILD_ID@` подставляет `wasmJsProcessResources`.
+
+## Правила слоёв
 - `domain` не импортирует `presentation`, `data`, `di`, `demo`.
 - `presentation` не импортирует `data`: только порты из `domain/repository`.
 - `data` не импортирует `presentation`.
