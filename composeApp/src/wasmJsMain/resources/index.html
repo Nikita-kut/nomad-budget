@@ -20,8 +20,8 @@
         })();
     </script>
     <style>
-        :root { --bg: #F0F4F9; --card: #FFFFFF; --b: #EAEFF6; --h: #FFFFFF; --line: #DEE5F0; --accent: #4673FF; }
-        :root[data-theme="dark"] { --bg: #14161C; --card: #1D2028; --b: #2C313C; --h: #3E4454; --line: #353B48; --accent: #6E8FFF; }
+        :root { --bg: #F0F4F9; --card: #FFFFFF; --b: #EAEFF6; --h: #FFFFFF; --line: #DEE5F0; --accent: #4673FF; --fg: #1D2028; --muted: #6B7488; --soft: rgba(0, 0, 0, .06); }
+        :root[data-theme="dark"] { --bg: #14161C; --card: #1D2028; --b: #2C313C; --h: #3E4454; --line: #353B48; --accent: #6E8FFF; --fg: #EDF1F8; --muted: #98A1B6; --soft: rgba(255, 255, 255, .07); }
         html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
         #root { width: 100%; height: 100%; }
         #boot { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: opacity .12s linear; }
@@ -53,8 +53,60 @@
         }
         @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
         @media (prefers-reduced-motion: reduce) { #boot .s { animation: none; } }
+        #boot-status { position: absolute; left: 16px; right: 16px; bottom: 100px; max-width: 360px; margin: 0 auto; padding: 10px 16px; border-radius: 12px; background: var(--card); box-shadow: 0 4px 16px rgba(0, 0, 0, .10); text-align: center; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--muted); }
+        #boot-error { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); overflow: auto; }
+        #boot-error[hidden] { display: none; }
+        #boot-error .card { width: 100%; max-width: 440px; margin: auto; background: var(--card); border-radius: 20px; padding: 20px; box-sizing: border-box; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--fg); display: flex; flex-direction: column; gap: 12px; }
+        #boot-error h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; }
+        #boot-error .hint { margin: 0; color: var(--muted); }
+        #boot-error .actions { display: flex; flex-direction: column; gap: 8px; }
+        #boot-error button { font: inherit; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; padding: 0 16px; }
+        #boot-error button.primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
+        #boot-error pre { margin: 0; max-height: 32vh; overflow: auto; padding: 10px 12px; border-radius: 12px; background: var(--soft); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
     </style>
-    <script type="application/javascript" src="composeApp.js"></script>
+    <script>
+        (function () {
+            var boot = { startedAt: Date.now(), stage: 'download', error: null, detail: null, ready: false };
+            window.__nomadBoot = boot;
+            var UNSUPPORTED = 'Похоже, браузер не поддерживает WebAssembly, нужный приложению: нужен Safari 18.2 и новее (iOS 18.2+), Chrome 119+, Firefox 120+.';
+            window.__nomadBootUnsupported = UNSUPPORTED;
+            window.__nomadBootLooksUnsupported = function (text) {
+                return /WebAssembly|CompileError|LinkError|wasm|instantiat/i.test(String(text || ''));
+            };
+            window.__nomadBootTitle = function (detail) {
+                return /load failed|failed to fetch|networkerror|network error|не загрузил/i.test(String(detail || ''))
+                    ? 'Не удалось загрузить приложение'
+                    : 'Приложение остановилось с ошибкой';
+            };
+            window.__nomadBootFail = function (title, detail, immediate) {
+                if (boot.ready) return;
+                if (boot.error) return;
+                boot.error = title;
+                boot.detail = detail || '';
+                boot.errorAt = Date.now();
+                boot.immediate = immediate === true;
+                boot.stage = 'failed';
+                if (boot.immediate && window.__nomadBootShowError) window.__nomadBootShowError();
+            };
+            window.addEventListener('error', function (e) {
+                var target = e.target;
+                if (target && target !== window && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+                    window.__nomadBootFail('Не удалось загрузить приложение', 'файл: ' + (target.src || target.href), true);
+                } else if (e.message) {
+                    var detail = e.message + (e.filename ? ' — ' + e.filename + ':' + e.lineno : '');
+                    window.__nomadBootFail(window.__nomadBootTitle(detail), detail);
+                }
+            }, true);
+            window.addEventListener('unhandledrejection', function (e) {
+                var reason = e.reason;
+                var detail = (reason && (reason.stack || reason.message)) || String(reason);
+                window.__nomadBootFail(window.__nomadBootTitle(detail), detail);
+            });
+            if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') {
+                window.__nomadBootFail('Браузер не поддерживается', UNSUPPORTED, true);
+            }
+        })();
+    </script>
     <script>
         document.addEventListener('keydown', function (e) {
             var active = document.activeElement;
@@ -94,23 +146,163 @@
         </div>
     </div>
     <div class="nav"><div class="s" style="width:28px;height:28px"></div><div class="s" style="width:28px;height:28px"></div><div class="s" style="width:28px;height:28px"></div><div class="s" style="width:28px;height:28px"></div><div class="s" style="width:28px;height:28px"></div></div>
+    <div id="boot-status">Загрузка приложения…</div>
+</div>
+<div id="boot-error" hidden>
+    <div class="card" role="alert">
+        <h1 id="boot-error-title">Приложение не запустилось</h1>
+        <p class="hint" id="boot-error-hint">Проверь связь и попробуй ещё раз. Если связь слабая, подожди: когда файлы доедут, приложение откроется само.</p>
+        <div class="actions">
+            <button type="button" class="primary" id="boot-retry">Повторить</button>
+            <button type="button" id="boot-copy">Скопировать сведения</button>
+            <button type="button" id="boot-reset">Очистить кеш и данные</button>
+        </div>
+        <pre id="boot-error-details"></pre>
+    </div>
 </div>
 <script>
     (function () {
-        var boot = document.getElementById('boot');
+        var PREFIX = '@STORAGE_PREFIX@';
+        var VERSION = '@BUILD_ID@';
+        var boot = window.__nomadBoot || { startedAt: Date.now(), stage: 'download', error: null, detail: null, ready: false };
+        var bootLayer = document.getElementById('boot');
+        var status = document.getElementById('boot-status');
+        var card = document.getElementById('boot-error');
         var root = document.getElementById('root');
+        var LONG_LOAD = 15000;
+        var GIVE_UP = 60000;
+
         function hasCanvas() {
             if (root.querySelector('canvas')) return true;
             var all = root.querySelectorAll('*');
             for (var i = 0; i < all.length; i++) if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return true;
             return false;
         }
-        function hide() { boot.classList.add('done'); setTimeout(function () { boot.remove(); }, 150); }
-        var started = Date.now();
+
+        function storageSize() {
+            var total = 0;
+            try {
+                Object.keys(localStorage).forEach(function (key) {
+                    if (key.indexOf(PREFIX) === 0) total += (localStorage.getItem(key) || '').length;
+                });
+            } catch (e) {}
+            return Math.round(total / 1024);
+        }
+
+        function report() {
+            var connection = navigator.connection || {};
+            var lines = [
+                'Версия: ' + VERSION,
+                'Адрес: ' + location.origin + location.pathname,
+                'Время: ' + new Date().toISOString(),
+                'Этап: ' + boot.stage,
+                'Ошибка: ' + (boot.error || 'нет'),
+                'Подробности: ' + (boot.detail || 'нет'),
+                'Браузер: ' + navigator.userAgent,
+                'Экран: ' + screen.width + 'x' + screen.height + ' @' + (window.devicePixelRatio || 1),
+                'Сеть: ' + (connection.effectiveType || 'нет данных') + (connection.downlink ? ', ' + connection.downlink + ' Мбит/с' : ''),
+                'Service worker: ' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'активен' : 'нет'),
+                'Данные приложения: ' + storageSize() + ' КБ'
+            ];
+            return lines.join('\n');
+        }
+
+        function showError() {
+            if (!card || boot.ready) return;
+            var offline = navigator.onLine === false;
+            var hint = 'Проверь связь и нажми «Повторить». Если не помогает — «Очистить кеш и данные».';
+            if (offline) hint = 'Похоже, нет интернета. Включи связь и нажми «Повторить».';
+            if (window.__nomadBootLooksUnsupported(boot.detail)) hint = window.__nomadBootUnsupported;
+            document.getElementById('boot-error-title').textContent = boot.error || 'Приложение не запустилось';
+            document.getElementById('boot-error-hint').textContent = hint;
+            document.getElementById('boot-error-details').textContent = report();
+            card.hidden = false;
+            if (bootLayer) bootLayer.style.visibility = 'hidden';
+        }
+        window.__nomadBootShowError = showError;
+
+        function ready() {
+            boot.stage = 'ready';
+            boot.ready = true;
+            if (bootLayer) {
+                bootLayer.classList.add('done');
+                setTimeout(function () { if (bootLayer) bootLayer.remove(); }, 150);
+            }
+            if (card) card.hidden = true;
+        }
+
+        document.getElementById('boot-retry').addEventListener('click', function () {
+            location.reload();
+        });
+
+        document.getElementById('boot-reset').addEventListener('click', function () {
+            if (!window.confirm('Сбросить кеш и данные приложения? Неотправленные операции, которые ещё не дошли до сервера, пропадут.')) return;
+            var jobs = [];
+            if (window.caches) {
+                jobs.push(caches.keys().then(function (keys) {
+                    return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+                }));
+            }
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                jobs.push(navigator.serviceWorker.getRegistrations().then(function (list) {
+                    return Promise.all(list.map(function (registration) { return registration.unregister(); }));
+                }));
+            }
+            Promise.all(jobs).catch(function () {}).then(function () {
+                try {
+                    Object.keys(localStorage)
+                        .filter(function (key) { return key.indexOf(PREFIX) === 0; })
+                        .forEach(function (key) { localStorage.removeItem(key); });
+                } catch (e) {}
+                location.reload();
+            });
+        });
+
+        document.getElementById('boot-copy').addEventListener('click', function () {
+            var button = this;
+            var text = report();
+            var done = function () {
+                button.textContent = 'Сведения скопированы';
+                setTimeout(function () { button.textContent = 'Скопировать сведения'; }, 2000);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, function () {});
+            } else {
+                var range = document.createRange();
+                var details = document.getElementById('boot-error-details');
+                range.selectNodeContents(details);
+                var selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+        });
+
+        if (boot.error) showError();
+
+        var started = boot.startedAt || Date.now();
         var timer = setInterval(function () {
-            if (hasCanvas() || Date.now() - started > 20000) { clearInterval(timer); hide(); }
-        }, 100);
+            if (hasCanvas()) {
+                clearInterval(timer);
+                ready();
+                return;
+            }
+            if (boot.error && card && card.hidden && (boot.immediate || Date.now() - boot.errorAt > 8000)) {
+                showError();
+                return;
+            }
+            var elapsed = Date.now() - started;
+            if (elapsed > LONG_LOAD && status && !boot.error) {
+                status.textContent = 'Приложение всё ещё загружается: около 6 МБ, на слабой связи это занимает дольше.';
+            }
+            if (elapsed > GIVE_UP && !boot.error && card && card.hidden) {
+                boot.stage = 'timeout';
+                boot.error = 'Приложение не запустилось за минуту';
+                boot.detail = 'главный файл приложения не дошёл или не собрался';
+                showError();
+            }
+        }, 200);
     })();
 </script>
+<script type="application/javascript" src="composeApp.js" onerror="window.__nomadBootFail && window.__nomadBootFail('Не удалось загрузить приложение', 'файл: composeApp.js')"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 const SCOPE = self.registration.scope;
-const CACHE = 'nomad-budget-v2@' + SCOPE;
+const CACHE = 'nomad-budget-@BUILD_ID@@' + SCOPE;
 const LEGACY = new URL(SCOPE).pathname === '/nomad-budget/' ? ['nomad-budget-v1'] : [];
 const IMMUTABLE = /\/[0-9a-f]{16,}\.wasm$|\/icon-\d+\.png$/;
+const NETWORK_TIMEOUT = 4000;
 
 self.addEventListener('install', function () {
     self.skipWaiting();
@@ -28,7 +29,7 @@ self.addEventListener('fetch', function (event) {
     if (IMMUTABLE.test(url.pathname)) {
         event.respondWith(cacheFirst(request));
     } else {
-        event.respondWith(networkFirst(request));
+        event.respondWith(networkFirst(request, event));
     }
 });
 
@@ -54,19 +55,43 @@ async function cacheFirst(request) {
     return response;
 }
 
-async function networkFirst(request) {
+async function networkFirst(request, event) {
     const cache = await caches.open(CACHE);
+    const network = fetch(request);
     try {
-        const response = await fetch(request);
-        if (response.ok) cache.put(request, response.clone());
+        const response = await Promise.race([network, timeout(NETWORK_TIMEOUT)]);
+        if (response && response.ok) await cache.put(request, response.clone());
         return response;
     } catch (error) {
         const hit = await cache.match(request);
-        if (hit) return hit;
-        if (request.mode === 'navigate') {
-            const index = await cache.match('./index.html') || await cache.match('./');
-            if (index) return index;
+        if (hit) {
+            keepForNextTime(event, network, cache, request);
+            return hit;
         }
-        throw error;
+        if (request.mode === 'navigate') {
+            const index = (await cache.match('./index.html')) || (await cache.match('./'));
+            if (index) {
+                keepForNextTime(event, network, cache, request);
+                return index;
+            }
+        }
+        const response = await network;
+        if (response && response.ok) await cache.put(request, response.clone());
+        return response;
     }
+}
+
+function timeout(ms) {
+    return new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error('timeout')); }, ms);
+    });
+}
+
+function keepForNextTime(event, network, cache, request) {
+    const write = network
+        .then(function (response) {
+            if (response && response.ok) return cache.put(request, response.clone());
+        })
+        .catch(function () {});
+    if (event && event.waitUntil) event.waitUntil(write);
 }

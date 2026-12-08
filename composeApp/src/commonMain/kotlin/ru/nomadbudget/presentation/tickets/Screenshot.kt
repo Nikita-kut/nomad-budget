@@ -18,6 +18,7 @@ expect fun encodePng(bitmap: ImageBitmap): ByteArray
 expect fun softwareCopy(bitmap: ImageBitmap): ImageBitmap
 
 const val MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
+const val MAX_CAPTURE_SIDE = 1280
 private const val PIXEL = 14
 private const val KEEP_WIDTH = 0.36f
 private const val KEEP_HEIGHT = 0.3f
@@ -64,12 +65,18 @@ fun scaled(source: ImageBitmap, factor: Float): ImageBitmap {
     return out
 }
 
+fun fitTo(source: ImageBitmap, maxSide: Int = MAX_CAPTURE_SIDE): ImageBitmap {
+    val longest = max(source.width, source.height)
+    if (longest <= maxSide) return source
+    return scaled(source, maxSide.toFloat() / longest)
+}
+
 fun pngWithinLimit(bitmap: ImageBitmap, limit: Int = MAX_SCREENSHOT_BYTES): ByteArray? {
     var current = bitmap
-    repeat(4) {
+    repeat(3) {
         val png = encodePng(current)
         if (png.size <= limit) return png
-        current = scaled(current, 0.7f)
+        current = scaled(current, 0.75f)
     }
     return null
 }
