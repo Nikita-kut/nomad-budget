@@ -198,13 +198,21 @@
         }, Promise.resolve());
     }
 
-    function hasCanvas(doc) {
-        if (doc.querySelector('canvas')) return true;
+    function findCanvas(doc) {
+        if (doc.querySelector('canvas')) return doc.querySelector('canvas');
         var all = doc.querySelectorAll('*');
         for (var i = 0; i < all.length; i++) {
-            if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return true;
+            if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return all[i].shadowRoot.querySelector('canvas');
         }
-        return false;
+        return null;
+    }
+
+    function canvasSize(canvas, win) {
+        if (!canvas) return 'холста нет';
+        var box = canvas.getBoundingClientRect();
+        return canvas.width + '×' + canvas.height + ' точек, на экране ' +
+            Math.round(box.width) + '×' + Math.round(box.height) + ', окно ' +
+            win.innerWidth + '×' + win.innerHeight;
     }
 
     function stepFrame() {
@@ -228,14 +236,28 @@
                     info = frame.contentWindow && frame.contentWindow.__nomadBoot;
                 } catch (e) {}
 
-                var painted = !!(doc && hasCanvas(doc) && doc.getElementById('boot') === null);
+                var canvas = doc ? findCanvas(doc) : null;
+                var painted = !!(canvas && canvas.width > 0 && canvas.height > 0 && doc.getElementById('boot') === null);
                 if (painted) {
                     clearInterval(timer);
+                    var size = canvasSize(canvas, frame.contentWindow);
                     mark.textContent = '✓';
                     mark.className = 'mark ok';
-                    detail.textContent = 'приложение нарисовало кадр за ' + Math.round((Date.now() - started) / 1000) + ' с';
+                    detail.textContent = 'кадр за ' + Math.round((Date.now() - started) / 1000) + ' с · ' + size;
                     lines = lines.filter(function (line) { return line.indexOf('…    Кадр') !== 0; });
-                    lines.push('ok   Кадр приложения: нарисован');
+                    lines.push('ok   Кадр приложения: нарисован за ' + Math.round((Date.now() - started) / 1000) + ' с · ' + size);
+                    dump.textContent = report();
+                    resolve();
+                    return;
+                }
+                if (canvas && (canvas.width === 0 || canvas.height === 0) && Date.now() - started > 6000) {
+                    clearInterval(timer);
+                    var zero = canvasSize(canvas, frame.contentWindow);
+                    mark.textContent = '✗';
+                    mark.className = 'mark bad';
+                    detail.textContent = 'холст нулевого размера: ' + zero;
+                    lines = lines.filter(function (line) { return line.indexOf('…    Кадр') !== 0; });
+                    lines.push('FAIL Кадр приложения: холст нулевого размера · ' + zero);
                     dump.textContent = report();
                     resolve();
                     return;
