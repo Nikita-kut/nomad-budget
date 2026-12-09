@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Проверка браузера</title>
+    <style>
+        :root { --bg: #F0F4F9; --card: #FFFFFF; --line: #DEE5F0; --fg: #1D2028; --muted: #6B7488; --ok: #1E8E5A; --bad: #C0392B; --accent: #4673FF; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        h1 { margin: 0 0 4px; font-size: 20px; }
+        p.lead { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+        .card { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+        .row { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+        .row:last-child { border-bottom: 0; }
+        .mark { flex: none; width: 20px; font-weight: 700; }
+        .ok { color: var(--ok); }
+        .bad { color: var(--bad); }
+        .name { flex: 1; }
+        .detail { display: block; color: var(--muted); font-size: 13px; word-break: break-word; }
+        pre { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.05); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+        button { width: 100%; height: 44px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; margin-bottom: 8px; }
+        button.secondary { background: #E7ECF6; color: var(--fg); font-weight: 500; }
+        iframe { width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+        h2 { margin: 16px 0 8px; font-size: 16px; }
+    </style>
+</head>
+<body>
+<h1>Проверка браузера</h1>
+<p class="lead">Если приложение открывается пустым экраном — пришли скриншот этой страницы. Здесь видно, что именно не работает на этом телефоне.</p>
+
+<div class="card" id="results"></div>
+
+<button type="button" id="copy">Скопировать сведения</button>
+<button type="button" class="secondary" id="again">Проверить ещё раз</button>
+
+<h2>Приложение в этом же окне</h2>
+<div class="card">
+    <div class="row"><span class="mark" id="frame-mark">…</span><span class="name">Кадр приложения<span class="detail" id="frame-detail">загружаем демо-режим…</span></span></div>
+    <iframe id="frame" src="./?demo" title="Приложение"></iframe>
+</div>
+
+<div class="card"><pre id="dump"></pre></div>
+
+<script>
+(function () {
+    var results = document.getElementById('results');
+    var dump = document.getElementById('dump');
+    var lines = [];
+
+    function add(name, ok, detail) {
+        var row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = '<span class="mark ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✗') + '</span>' +
+            '<span class="name">' + name + '<span class="detail"></span></span>';
+        row.querySelector('.detail').textContent = detail || '';
+        results.appendChild(row);
+        lines.push((ok ? 'ok   ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
+    }
+
+    function ua() {
+        return navigator.userAgent + '\nЭкран: ' + window.screen.width + 'x' + window.screen.height +
+            ' @' + (window.devicePixelRatio || 1) + '\nЯзык: ' + navigator.language +
+            '\nСеть: ' + (navigator.onLine ? 'онлайн' : 'офлайн') +
+            (navigator.connection ? ' · ' + (navigator.connection.effectiveType || '?') + ' · ' + (navigator.connection.downlink || '?') + ' Мбит/с' : '') +
+            '\nПамять устройства: ' + (navigator.deviceMemory ? navigator.deviceMemory + ' ГБ' : 'не сообщается') + ', ядер: ' + (navigator.hardwareConcurrency || '?') +
+            '\nService worker: ' + ('serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'активен' : 'поддерживается') : 'нет') +
+            '\nАдрес: ' + location.origin + location.pathname;
+    }
+
+    function canvas2d() {
+        try { return !!document.createElement('canvas').getContext('2d'); } catch (e) { return false; }
+    }
+
+    function gl(name) {
+        try {
+            var canvas = document.createElement('canvas');
+            var context = canvas.getContext(name, { failIfMajorPerformanceCaveat: false });
+            if (!context) return null;
+            var info = context.getExtension('WEBGL_debug_renderer_info');
+            return {
+                renderer: info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'не сообщается',
+                vendor: info ? context.getParameter(info.UNMASKED_VENDOR_WEBGL) : 'не сообщается',
+                maxTexture: context.getParameter(context.MAX_TEXTURE_SIZE)
+            };
+        } catch (e) {
+            return { error: String(e) };
+        }
+    }
+
+    function wasmFiles() {
+        return fetch('./composeApp.js', { cache: 'no-store' })
+            .then(function (response) { return response.text(); })
+            .then(function (text) {
+                var names = text.match(/[0-9a-f]{16,}\.wasm/g) || [];
+                return names.filter(function (name, index) { return names.indexOf(name) === index; });
+            });
+    }
+
+    function checkWasm(files) {
+        if (!files.length) {
+            add('Файлы WebAssembly', false, 'в composeApp.js не нашлось имён');
+            return Promise.resolve();
+        }
+        return Promise.all(files.map(function (name) {
+            var started = Date.now();
+            return fetch('./' + name, { cache: 'no-store' })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.arrayBuffer();
+                })
+                .then(function (bytes) { return WebAssembly.compile(bytes); })
+                .then(function () {
+                    add('Сборка ' + name, true, (Date.now() - started) + ' мс');
+                })
+                .catch(function (error) {
+                    add('Сборка ' + name, false, String(error && error.message || error));
+                });
+        }));
+    }
+
+    function report() {
+        return ua() + '\n\n' + lines.join('\n');
+    }
+
+    function copy() {
+        var text = report();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+                document.getElementById('copy').textContent = 'Сведения скопированы';
+                setTimeout(function () { document.getElementById('copy').textContent = 'Скопировать сведения'; }, 2000);
+            }, function () {});
+        }
+    }
+
+    function run() {
+        results.innerHTML = '';
+        lines = [];
+        add('Страница загрузилась', true, location.host);
+        add('Canvas 2D', canvas2d(), '');
+
+        var webgl2 = gl('webgl2');
+        add('WebGL 2 (на нём рисует приложение)', !!webgl2 && !webgl2.error,
+            webgl2 ? (webgl2.error || (webgl2.renderer + ' · max ' + webgl2.maxTexture)) : 'контекст не создался');
+
+        var webgl1 = gl('webgl');
+        add('WebGL 1 (запасной)', !!webgl1 && !webgl1.error,
+            webgl1 ? (webgl1.error || (webgl1.renderer + ' · max ' + webgl1.maxTexture)) : 'контекст не создался');
+
+        add('WebAssembly', typeof WebAssembly === 'object' && typeof WebAssembly.compile === 'function', '');
+
+        if (navigator.storage && navigator.storage.estimate) {
+            navigator.storage.estimate().then(function (info) {
+                dump.textContent = report() + '\n\nХранилище: занято ' + Math.round((info.usage || 0) / 1024) + ' КБ из ' + Math.round((info.quota || 0) / 1048576) + ' МБ';
+            }, function () { dump.textContent = report(); });
+        }
+
+        wasmFiles()
+            .then(function (files) { return checkWasm(files); })
+            .then(function () { dump.textContent = report(); })
+            .catch(function (error) {
+                add('Загрузка composeApp.js', false, String(error && error.message || error));
+                dump.textContent = report();
+            });
+
+        checkFrame();
+    }
+
+    function hasCanvas(doc) {
+        if (doc.querySelector('canvas')) return true;
+        var all = doc.querySelectorAll('*');
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return true;
+        }
+        return false;
+    }
+
+    function checkFrame() {
+        var frame = document.getElementById('frame');
+        var mark = document.getElementById('frame-mark');
+        var detail = document.getElementById('frame-detail');
+        var started = Date.now();
+        mark.textContent = '…';
+        detail.textContent = 'загружаем демо-режим…';
+        frame.src = './?demo&check=' + started;
+
+        var timer = setInterval(function () {
+            var doc = null;
+            var info = null;
+            try {
+                doc = frame.contentDocument;
+                info = frame.contentWindow && frame.contentWindow.__nomadBoot;
+            } catch (e) {}
+
+            var painted = false;
+            if (doc) {
+                painted = hasCanvas(doc) && doc.getElementById('boot') === null;
+            }
+
+            if (painted) {
+                clearInterval(timer);
+                mark.textContent = '✓';
+                mark.className = 'mark ok';
+                detail.textContent = 'приложение нарисовало кадр';
+                lines.push('ok   Кадр приложения: нарисован');
+                dump.textContent = report();
+                return;
+            }
+            if (info && info.error) {
+                clearInterval(timer);
+                mark.textContent = '✗';
+                mark.className = 'mark bad';
+                detail.textContent = info.error + ' — ' + (info.detail || '');
+                lines.push('FAIL Кадр приложения: ' + info.error + ' — ' + (info.detail || ''));
+                dump.textContent = report();
+                return;
+            }
+            var elapsed = Date.now() - started;
+            if (elapsed > 40000) {
+                clearInterval(timer);
+                mark.textContent = '✗';
+                mark.className = 'mark bad';
+                detail.textContent = 'за 40 секунд кадр не появился, ошибки тоже нет';
+                lines.push('FAIL Кадр приложения: за 40 секунд кадра нет, ошибки нет');
+                dump.textContent = report();
+                return;
+            }
+            detail.textContent = 'ждём кадр, ' + Math.round(elapsed / 1000) + ' с…';
+        }, 500);
+    }
+
+    document.getElementById('copy').addEventListener('click', copy);
+    document.getElementById('again').addEventListener('click', run);
+    dump.textContent = ua();
+    run();
+})();
+</script>
+</body>
+</html>
