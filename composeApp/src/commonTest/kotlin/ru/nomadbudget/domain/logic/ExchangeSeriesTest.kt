@@ -9,6 +9,7 @@ import ru.nomadbudget.domain.model.RateTable
 import ru.nomadbudget.domain.model.Transaction
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ExchangeSeriesTest {
 
@@ -55,5 +56,32 @@ class ExchangeSeriesTest {
         assertEquals(90.0, series.points[0].table)
         assertEquals(93.0, series.points[1].mine, absoluteTolerance = 1e-9)
         assertEquals(95.0, series.points[1].table)
+    }
+
+    @Test
+    fun series_showsActualRateBeforeReferenceRateArrives() {
+        val jpy = Currency("JPY", 0, "JPY")
+        val given = Money(10_000L, Currency.USD)
+        val received = Money(15_000L, jpy)
+        val exchanges = listOf(exchange("1", d2, given, received))
+
+        val before = ExchangeAnalyzer.series(exchanges, history, rates).single().points.single()
+        assertEquals(150.0, before.mine, absoluteTolerance = 1e-9)
+        assertNull(before.table)
+
+        val jpyRate = ExchangeRate(jpy, 0.625, d2, RateSource.API)
+        val currentWithJpy = RateTable(rates.all + jpyRate)
+        val withoutHistory = ExchangeAnalyzer.series(exchanges, history, currentWithJpy).single().points.single()
+        assertEquals(before, withoutHistory)
+
+        val after = ExchangeAnalyzer.series(exchanges, history + jpyRate, currentWithJpy)
+            .single().points.single()
+        assertEquals(before.mine, after.mine)
+        assertEquals(152.0, after.table)
+
+        val laterRate = jpyRate.copy(date = LocalDate(2026, 10, 6))
+        val withLaterReference = ExchangeAnalyzer.series(exchanges, history + laterRate, RateTable(rates.all + laterRate))
+            .single().points.single()
+        assertEquals(before, withLaterReference)
     }
 }

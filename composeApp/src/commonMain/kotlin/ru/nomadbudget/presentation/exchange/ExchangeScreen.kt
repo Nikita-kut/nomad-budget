@@ -52,6 +52,7 @@ import ru.nomadbudget.presentation.components.CenteredLazyColumn
 import ru.nomadbudget.presentation.components.currencyColor
 import ru.nomadbudget.presentation.components.ChartPanel
 import ru.nomadbudget.presentation.components.ChartPeriod
+import ru.nomadbudget.presentation.charts.ChartLegend
 import ru.nomadbudget.presentation.charts.MultiLineChart
 import ru.nomadbudget.presentation.charts.LegendEntry
 import ru.nomadbudget.presentation.components.Ui
@@ -119,10 +120,8 @@ private fun ExchangeForm(state: HomeState, onSubmit: (ExchangeDraft) -> Unit) {
     val received = to?.let { MoneyFormat.parse(receivedText, it.currency) }
     val sameCurrency = from != null && to != null && from?.currency == to?.currency
     val sameAccount = from != null && from?.id == to?.id
-    val fromCurrency = from?.currency
-    val toCurrency = to?.currency
-    val hasRates = fromCurrency != null && toCurrency != null && state.rates.hasRate(fromCurrency) && state.rates.hasRate(toCurrency)
-    val canSubmit = !state.saving && given != null && received != null && !sameCurrency && !sameAccount && hasRates
+    val canValueGiven = from?.currency?.let(state.rates::hasRate) == true
+    val canSubmit = !state.saving && given != null && received != null && !sameCurrency && !sameAccount && canValueGiven
 
     fun submit() {
         val f = from ?: return
@@ -161,7 +160,7 @@ private fun ExchangeForm(state: HomeState, onSubmit: (ExchangeDraft) -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            RateHints(state, from, to, given, received, sameCurrency, sameAccount)
+            RateHints(state, from, to, given, received, sameCurrency, sameAccount, canValueGiven)
             DateField(date = date, today = state.today, onChange = { date = it })
             OutlinedTextField(
                 value = note,
@@ -187,24 +186,38 @@ private fun RateHints(
     received: Money?,
     sameCurrency: Boolean,
     sameAccount: Boolean,
+    canValueGiven: Boolean,
 ) {
     when {
         from == null || to == null -> Unit
         sameAccount -> Text("Выбери разные счета", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
         sameCurrency -> Text("Одна валюта — это перевод, не обмен. Запиши его через «+».", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
-        !state.rates.hasRate(from.currency) || !state.rates.hasRate(to.currency) ->
-            Text("Нет курса для одной из валют, сравнить с таблицей пока нельзя", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
         else -> {
-            val reference = state.rates.cross(from.currency, to.currency)
-            val referenceQuote = ExchangeAnalyzer.pairQuote(from.currency, to.currency, reference)
-            KeyValueRow("Курс по таблице", MoneyFormat.quoteText(referenceQuote))
+            val referenceQuote = state.rates.crossOrNull(from.currency, to.currency)?.let {
+                ExchangeAnalyzer.pairQuote(from.currency, to.currency, it)
+            }
+            if (referenceQuote != null) {
+                KeyValueRow("Курс по таблице", MoneyFormat.quoteText(referenceQuote))
+            }
             if (given != null && received != null) {
-                val analysis = ExchangeAnalyzer.compare(given, received, state.rates)
-                KeyValueRow("Твой курс", MoneyFormat.quoteText(ExchangeAnalyzer.orientedQuote(given, received, referenceQuote)), emphasize = true)
+                val actual = referenceQuote?.let { ExchangeAnalyzer.orientedQuote(given, received, it) }
+                    ?: ExchangeAnalyzer.quote(given, received)
+                KeyValueRow("Твой курс", MoneyFormat.quoteText(actual), emphasize = true)
+                if (referenceQuote != null) {
+                    val analysis = ExchangeAnalyzer.compare(given, received, state.rates)
+                    Text(
+                        spreadText(analysis.spreadPercent),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (analysis.spreadPercent > 0) AppTheme.colors.bad else AppTheme.colors.good,
+                    )
+                }
+            }
+            if (referenceQuote == null) {
                 Text(
-                    spreadText(analysis.spreadPercent),
+                    if (canValueGiven) "Сравнение с таблицей появится после загрузки курса ${to.currency.code}"
+                    else "Нужен курс ${from.currency.code}, чтобы записать обмен",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (analysis.spreadPercent > 0) AppTheme.colors.bad else AppTheme.colors.good,
+                    color = AppTheme.colors.warning,
                 )
             }
         }
@@ -260,17 +273,19 @@ private fun ExchangeRow(exchange: Transaction.Exchange, state: HomeState, onDele
 private fun ExchangeRateChart(data: ExchangeSeries, state: HomeState) {
     val mineColor = currencyColor(if (data.unit == state.base) data.price else data.unit, state)
     val tableColor = MaterialTheme.colorScheme.outline
-    val withTable = data.points.all { it.table != null }
     ChartPanel(
         title = "${data.unit.code} → ${data.price.code}: твой курс в обменах",
-        hint = "сколько ${data.price.code} давали за ${MoneyFormat.unitLabel(1L, data.unit)}" + if (withTable) "; выше линии таблицы — обмен выгодный" else "",
-        legend = listOfNotNull(LegendEntry("твой курс", mineColor), LegendEntry("по таблице в тот день", tableColor).takeIf { withTable }),
+        hint = "сколько ${data.price.code} давали за ${MoneyFormat.unitLabel(1L, data.unit)}",
+        legend = emptyList(),
         totalPoints = data.points.size,
         periods = EXCHANGE_PERIODS,
         stateKey = data.unit.code + data.price.code,
     ) { from, visible ->
-        val slice = data.points.drop(from)
-        val series = listOfNotNull(slice.map { it.mine }, slice.map { it.table ?: it.mine }.takeIf { withTable })
+        val slice = data.points.drop(from).takeLast(visible)
+        val table = slice.mapNotNull { it.table }
+        val withTable = table.size == slice.size
+        val series = listOfNotNull(slice.map { it.mine }, table.takeIf { withTable })
+        ChartLegend(listOfNotNull(LegendEntry("твой курс", mineColor), LegendEntry("по таблице в тот день", tableColor).takeIf { withTable }))
         MultiLineChart(
             series = series,
             colors = listOf(mineColor, tableColor).take(series.size),
@@ -279,6 +294,13 @@ private fun ExchangeRateChart(data: ExchangeSeries, state: HomeState) {
             formatY = MoneyFormat::formatQuote,
             visibleCount = visible,
         )
+        if (!withTable) {
+            Text(
+                "Для части показанных обменов нет курса по таблице",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

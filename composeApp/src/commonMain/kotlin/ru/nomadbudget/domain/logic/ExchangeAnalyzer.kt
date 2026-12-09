@@ -57,7 +57,6 @@ object ExchangeAnalyzer {
             val sorted = list.sortedBy { it.date }
             val orientation = quote(sorted.last())
             val market = RatePairs.series(orientation.unit, orientation.price, rateHistory, rates.base)
-            val current = rates.cross(orientation.unit, orientation.price)
             ExchangeSeries(
                 unit = orientation.unit,
                 price = orientation.price,
@@ -65,7 +64,7 @@ object ExchangeAnalyzer {
                     ExchangePoint(
                         date = tx.date,
                         mine = orientedQuote(tx.given, tx.received, orientation).value,
-                        table = market.lastOrNull { it.date <= tx.date }?.value ?: current,
+                        table = market.lastOrNull { it.date <= tx.date }?.value,
                     )
                 },
             )
