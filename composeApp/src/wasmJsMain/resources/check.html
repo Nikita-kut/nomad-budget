@@ -13,7 +13,7 @@
         .card { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
         .row { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
         .row:last-child { border-bottom: 0; }
-        .mark { flex: none; width: 20px; font-weight: 700; }
+        .mark { flex: none; width: 20px; font-weight: 700; color: var(--muted); }
         .ok { color: var(--ok); }
         .bad { color: var(--bad); }
         .name { flex: 1; }
@@ -36,8 +36,8 @@
 
 <h2>Приложение в этом же окне</h2>
 <div class="card">
-    <div class="row"><span class="mark" id="frame-mark">…</span><span class="name">Кадр приложения<span class="detail" id="frame-detail">загружаем демо-режим…</span></span></div>
-    <iframe id="frame" src="./?demo" title="Приложение"></iframe>
+    <div class="row"><span class="mark" id="frame-mark">…</span><span class="name">Кадр приложения<span class="detail" id="frame-detail">ждём предыдущих проверок…</span></span></div>
+    <iframe id="frame" title="Приложение"></iframe>
 </div>
 
 <div class="card"><pre id="dump"></pre></div>
@@ -51,11 +51,31 @@
     function add(name, ok, detail) {
         var row = document.createElement('div');
         row.className = 'row';
-        row.innerHTML = '<span class="mark ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✗') + '</span>' +
-            '<span class="name">' + name + '<span class="detail"></span></span>';
-        row.querySelector('.detail').textContent = detail || '';
+        row.innerHTML = '<span class="mark">…</span><span class="name"></span>';
+        row.querySelector('.name').textContent = name;
+        var note = document.createElement('span');
+        note.className = 'detail';
+        note.textContent = detail || '';
+        row.querySelector('.name').appendChild(note);
         results.appendChild(row);
-        lines.push((ok ? 'ok   ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
+        var entry = { row: row, name: name, mark: row.querySelector('.mark'), note: note };
+        if (ok !== null) finish(entry, ok, detail);
+        else lines.push('…    ' + name);
+        return entry;
+    }
+
+    function finish(entry, ok, detail) {
+        entry.mark.textContent = ok ? '✓' : '✗';
+        entry.mark.className = 'mark ' + (ok ? 'ok' : 'bad');
+        if (detail !== undefined) entry.note.textContent = detail || '';
+        lines = lines.filter(function (line) { return line.indexOf('…    ' + entry.name) !== 0; });
+        lines.push((ok ? 'ok   ' : 'FAIL ') + entry.name + (detail ? ': ' + detail : ''));
+        dump.textContent = report();
+    }
+
+    function wait(entry, detail) {
+        entry.mark.textContent = '…';
+        entry.note.textContent = detail || '';
     }
 
     function ua() {
@@ -66,6 +86,11 @@
             '\nПамять устройства: ' + (navigator.deviceMemory ? navigator.deviceMemory + ' ГБ' : 'не сообщается') + ', ядер: ' + (navigator.hardwareConcurrency || '?') +
             '\nService worker: ' + ('serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'активен' : 'поддерживается') : 'нет') +
             '\nАдрес: ' + location.origin + location.pathname;
+    }
+
+    function report() {
+        var storage = dump.getAttribute('data-storage') || '';
+        return ua() + (storage ? '\n' + storage : '') + '\n\n' + lines.join('\n');
     }
 
     function canvas2d() {
@@ -79,8 +104,7 @@
             if (!context) return null;
             var info = context.getExtension('WEBGL_debug_renderer_info');
             return {
-                renderer: info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'не сообщается',
-                vendor: info ? context.getParameter(info.UNMASKED_VENDOR_WEBGL) : 'не сообщается',
+                renderer: info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'рендерер не сообщается',
                 maxTexture: context.getParameter(context.MAX_TEXTURE_SIZE)
             };
         } catch (e) {
@@ -88,39 +112,10 @@
         }
     }
 
-    function wasmFiles() {
-        return fetch('./composeApp.js', { cache: 'no-store' })
-            .then(function (response) { return response.text(); })
-            .then(function (text) {
-                var names = text.match(/[0-9a-f]{16,}\.wasm/g) || [];
-                return names.filter(function (name, index) { return names.indexOf(name) === index; });
-            });
-    }
-
-    function checkWasm(files) {
-        if (!files.length) {
-            add('Файлы WebAssembly', false, 'в composeApp.js не нашлось имён');
-            return Promise.resolve();
-        }
-        return Promise.all(files.map(function (name) {
-            var started = Date.now();
-            return fetch('./' + name, { cache: 'no-store' })
-                .then(function (response) {
-                    if (!response.ok) throw new Error('HTTP ' + response.status);
-                    return response.arrayBuffer();
-                })
-                .then(function (bytes) { return WebAssembly.compile(bytes); })
-                .then(function () {
-                    add('Сборка ' + name, true, (Date.now() - started) + ' мс');
-                })
-                .catch(function (error) {
-                    add('Сборка ' + name, false, String(error && error.message || error));
-                });
-        }));
-    }
-
-    function report() {
-        return ua() + '\n\n' + lines.join('\n');
+    function withTimeout(promise, ms, label) {
+        return Promise.race([promise, new Promise(function (_, reject) {
+            setTimeout(function () { reject(new Error('за ' + Math.round(ms / 1000) + ' с не успело: ' + label)); }, ms);
+        })]);
     }
 
     function copy() {
@@ -133,7 +128,7 @@
         }
     }
 
-    function run() {
+    function baseChecks() {
         results.innerHTML = '';
         lines = [];
         add('Страница загрузилась', true, location.host);
@@ -148,22 +143,59 @@
             webgl1 ? (webgl1.error || (webgl1.renderer + ' · max ' + webgl1.maxTexture)) : 'контекст не создался');
 
         add('WebAssembly', typeof WebAssembly === 'object' && typeof WebAssembly.compile === 'function', '');
+        dump.textContent = report();
 
         if (navigator.storage && navigator.storage.estimate) {
             navigator.storage.estimate().then(function (info) {
-                dump.textContent = report() + '\n\nХранилище: занято ' + Math.round((info.usage || 0) / 1024) + ' КБ из ' + Math.round((info.quota || 0) / 1048576) + ' МБ';
-            }, function () { dump.textContent = report(); });
-        }
-
-        wasmFiles()
-            .then(function (files) { return checkWasm(files); })
-            .then(function () { dump.textContent = report(); })
-            .catch(function (error) {
-                add('Загрузка composeApp.js', false, String(error && error.message || error));
+                dump.setAttribute('data-storage', 'Хранилище: занято ' + Math.round((info.usage || 0) / 1024) + ' КБ из ' + Math.round((info.quota || 0) / 1048576) + ' МБ');
                 dump.textContent = report();
-            });
+            }, function () {});
+        }
+    }
 
-        checkFrame();
+    function stepBundle() {
+        var entry = add('Файлы сборки', null, 'загружаем composeApp.js…');
+        var started = Date.now();
+        return withTimeout(fetch('./composeApp.js', { cache: 'no-store' }), 25000, 'composeApp.js')
+            .then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.text();
+            })
+            .then(function (text) {
+                var names = text.match(/[0-9a-f]{16,}\.wasm/g) || [];
+                var unique = names.filter(function (name, index) { return names.indexOf(name) === index; });
+                finish(entry, true, unique.length + ' файла, ' + Math.round(text.length / 1024) + ' КБ за ' + (Date.now() - started) + ' мс');
+                return unique;
+            })
+            .catch(function (error) {
+                finish(entry, false, String(error && error.message || error));
+                return [];
+            });
+    }
+
+    function stepCompile(files) {
+        if (!files.length) return Promise.resolve();
+        return files.reduce(function (chain, name) {
+            return chain.then(function () {
+                var entry = add('Сборка ' + name, null, 'загружаем…');
+                var started = Date.now();
+                return withTimeout(fetch('./' + name, { cache: 'no-store' }), 60000, 'загрузка ' + name)
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        return response.arrayBuffer();
+                    })
+                    .then(function (bytes) {
+                        wait(entry, Math.round(bytes.byteLength / 1048576) + ' МБ, собираем…');
+                        return withTimeout(WebAssembly.compile(bytes), 60000, 'сборка ' + name);
+                    })
+                    .then(function () {
+                        finish(entry, true, 'за ' + (Date.now() - started) + ' мс');
+                    })
+                    .catch(function (error) {
+                        finish(entry, false, String(error && error.message || error));
+                    });
+            });
+        }, Promise.resolve());
     }
 
     function hasCanvas(doc) {
@@ -175,58 +207,77 @@
         return false;
     }
 
-    function checkFrame() {
+    function stepFrame() {
         var frame = document.getElementById('frame');
         var mark = document.getElementById('frame-mark');
         var detail = document.getElementById('frame-detail');
         var started = Date.now();
         mark.textContent = '…';
+        mark.className = 'mark';
         detail.textContent = 'загружаем демо-режим…';
         frame.src = './?demo&check=' + started;
+        lines.push('…    Кадр приложения');
+        dump.textContent = report();
 
-        var timer = setInterval(function () {
-            var doc = null;
-            var info = null;
-            try {
-                doc = frame.contentDocument;
-                info = frame.contentWindow && frame.contentWindow.__nomadBoot;
-            } catch (e) {}
+        return new Promise(function (resolve) {
+            var timer = setInterval(function () {
+                var doc = null;
+                var info = null;
+                try {
+                    doc = frame.contentDocument;
+                    info = frame.contentWindow && frame.contentWindow.__nomadBoot;
+                } catch (e) {}
 
-            var painted = false;
-            if (doc) {
-                painted = hasCanvas(doc) && doc.getElementById('boot') === null;
-            }
+                var painted = !!(doc && hasCanvas(doc) && doc.getElementById('boot') === null);
+                if (painted) {
+                    clearInterval(timer);
+                    mark.textContent = '✓';
+                    mark.className = 'mark ok';
+                    detail.textContent = 'приложение нарисовало кадр за ' + Math.round((Date.now() - started) / 1000) + ' с';
+                    lines = lines.filter(function (line) { return line.indexOf('…    Кадр') !== 0; });
+                    lines.push('ok   Кадр приложения: нарисован');
+                    dump.textContent = report();
+                    resolve();
+                    return;
+                }
+                if (info && info.error) {
+                    clearInterval(timer);
+                    mark.textContent = '✗';
+                    mark.className = 'mark bad';
+                    detail.textContent = info.error + ' — ' + (info.detail || '');
+                    lines = lines.filter(function (line) { return line.indexOf('…    Кадр') !== 0; });
+                    lines.push('FAIL Кадр приложения: ' + info.error + ' — ' + (info.detail || ''));
+                    dump.textContent = report();
+                    resolve();
+                    return;
+                }
+                var elapsed = Date.now() - started;
+                if (elapsed > 90000) {
+                    clearInterval(timer);
+                    mark.textContent = '✗';
+                    mark.className = 'mark bad';
+                    detail.textContent = 'за 90 секунд кадр не появился, ошибки тоже нет';
+                    lines = lines.filter(function (line) { return line.indexOf('…    Кадр') !== 0; });
+                    lines.push('FAIL Кадр приложения: за 90 секунд кадра нет, ошибки нет');
+                    dump.textContent = report();
+                    resolve();
+                    return;
+                }
+                var stage = info && info.stage ? info.stage : 'ждём';
+                detail.textContent = 'ждём кадр, ' + Math.round(elapsed / 1000) + ' с · этап: ' + stage;
+            }, 500);
+        });
+    }
 
-            if (painted) {
-                clearInterval(timer);
-                mark.textContent = '✓';
-                mark.className = 'mark ok';
-                detail.textContent = 'приложение нарисовало кадр';
-                lines.push('ok   Кадр приложения: нарисован');
-                dump.textContent = report();
-                return;
-            }
-            if (info && info.error) {
-                clearInterval(timer);
-                mark.textContent = '✗';
-                mark.className = 'mark bad';
-                detail.textContent = info.error + ' — ' + (info.detail || '');
-                lines.push('FAIL Кадр приложения: ' + info.error + ' — ' + (info.detail || ''));
-                dump.textContent = report();
-                return;
-            }
-            var elapsed = Date.now() - started;
-            if (elapsed > 40000) {
-                clearInterval(timer);
-                mark.textContent = '✗';
-                mark.className = 'mark bad';
-                detail.textContent = 'за 40 секунд кадр не появился, ошибки тоже нет';
-                lines.push('FAIL Кадр приложения: за 40 секунд кадра нет, ошибки нет');
-                dump.textContent = report();
-                return;
-            }
-            detail.textContent = 'ждём кадр, ' + Math.round(elapsed / 1000) + ' с…';
-        }, 500);
+    function run() {
+        baseChecks();
+        var frame = document.getElementById('frame');
+        frame.src = 'about:blank';
+        document.getElementById('frame-detail').textContent = 'ждём предыдущих проверок…';
+        dump.textContent = report();
+        stepBundle()
+            .then(stepCompile)
+            .then(stepFrame);
     }
 
     document.getElementById('copy').addEventListener('click', copy);
