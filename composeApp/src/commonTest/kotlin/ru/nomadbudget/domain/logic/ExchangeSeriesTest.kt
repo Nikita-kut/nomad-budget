@@ -70,7 +70,11 @@ class ExchangeSeriesTest {
         assertNull(before.table)
 
         val jpyRate = ExchangeRate(jpy, 0.625, d2, RateSource.API)
-        val after = ExchangeAnalyzer.series(exchanges, history, RateTable(rates.all + jpyRate))
+        val currentWithJpy = RateTable(rates.all + jpyRate)
+        val withoutHistory = ExchangeAnalyzer.series(exchanges, history, currentWithJpy).single().points.single()
+        assertEquals(before, withoutHistory)
+
+        val after = ExchangeAnalyzer.series(exchanges, history + jpyRate, currentWithJpy)
             .single().points.single()
         assertEquals(before.mine, after.mine)
         assertEquals(152.0, after.table)

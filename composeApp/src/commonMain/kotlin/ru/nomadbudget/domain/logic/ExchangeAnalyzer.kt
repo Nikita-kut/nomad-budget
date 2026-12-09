@@ -56,7 +56,7 @@ object ExchangeAnalyzer {
         .map { list ->
             val sorted = list.sortedBy { it.date }
             val orientation = quote(sorted.last())
-            val market = RatePairs.series(orientation.unit, orientation.price, rateHistory + rates.all, rates.base)
+            val market = RatePairs.series(orientation.unit, orientation.price, rateHistory, rates.base)
             ExchangeSeries(
                 unit = orientation.unit,
                 price = orientation.price,
