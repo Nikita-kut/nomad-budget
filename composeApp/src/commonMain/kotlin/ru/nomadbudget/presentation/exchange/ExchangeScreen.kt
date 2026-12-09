@@ -119,10 +119,8 @@ private fun ExchangeForm(state: HomeState, onSubmit: (ExchangeDraft) -> Unit) {
     val received = to?.let { MoneyFormat.parse(receivedText, it.currency) }
     val sameCurrency = from != null && to != null && from?.currency == to?.currency
     val sameAccount = from != null && from?.id == to?.id
-    val fromCurrency = from?.currency
-    val toCurrency = to?.currency
-    val hasRates = fromCurrency != null && toCurrency != null && state.rates.hasRate(fromCurrency) && state.rates.hasRate(toCurrency)
-    val canSubmit = !state.saving && given != null && received != null && !sameCurrency && !sameAccount && hasRates
+    val canValueGiven = from?.currency?.let(state.rates::hasRate) == true
+    val canSubmit = !state.saving && given != null && received != null && !sameCurrency && !sameAccount && canValueGiven
 
     fun submit() {
         val f = from ?: return
@@ -161,7 +159,7 @@ private fun ExchangeForm(state: HomeState, onSubmit: (ExchangeDraft) -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            RateHints(state, from, to, given, received, sameCurrency, sameAccount)
+            RateHints(state, from, to, given, received, sameCurrency, sameAccount, canValueGiven)
             DateField(date = date, today = state.today, onChange = { date = it })
             OutlinedTextField(
                 value = note,
@@ -187,24 +185,38 @@ private fun RateHints(
     received: Money?,
     sameCurrency: Boolean,
     sameAccount: Boolean,
+    canValueGiven: Boolean,
 ) {
     when {
         from == null || to == null -> Unit
         sameAccount -> Text("Выбери разные счета", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
         sameCurrency -> Text("Одна валюта — это перевод, не обмен. Запиши его через «+».", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
-        !state.rates.hasRate(from.currency) || !state.rates.hasRate(to.currency) ->
-            Text("Нет курса для одной из валют, сравнить с таблицей пока нельзя", color = AppTheme.colors.warning, style = MaterialTheme.typography.bodySmall)
         else -> {
-            val reference = state.rates.cross(from.currency, to.currency)
-            val referenceQuote = ExchangeAnalyzer.pairQuote(from.currency, to.currency, reference)
-            KeyValueRow("Курс по таблице", MoneyFormat.quoteText(referenceQuote))
+            val referenceQuote = state.rates.crossOrNull(from.currency, to.currency)?.let {
+                ExchangeAnalyzer.pairQuote(from.currency, to.currency, it)
+            }
+            if (referenceQuote != null) {
+                KeyValueRow("Курс по таблице", MoneyFormat.quoteText(referenceQuote))
+            }
             if (given != null && received != null) {
-                val analysis = ExchangeAnalyzer.compare(given, received, state.rates)
-                KeyValueRow("Твой курс", MoneyFormat.quoteText(ExchangeAnalyzer.orientedQuote(given, received, referenceQuote)), emphasize = true)
+                val actual = referenceQuote?.let { ExchangeAnalyzer.orientedQuote(given, received, it) }
+                    ?: ExchangeAnalyzer.quote(given, received)
+                KeyValueRow("Твой курс", MoneyFormat.quoteText(actual), emphasize = true)
+                if (referenceQuote != null) {
+                    val analysis = ExchangeAnalyzer.compare(given, received, state.rates)
+                    Text(
+                        spreadText(analysis.spreadPercent),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (analysis.spreadPercent > 0) AppTheme.colors.bad else AppTheme.colors.good,
+                    )
+                }
+            }
+            if (referenceQuote == null) {
                 Text(
-                    spreadText(analysis.spreadPercent),
+                    if (canValueGiven) "Сравнение с таблицей появится после загрузки курса ${to.currency.code}"
+                    else "Нужен курс ${from.currency.code}, чтобы записать обмен",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (analysis.spreadPercent > 0) AppTheme.colors.bad else AppTheme.colors.good,
+                    color = AppTheme.colors.warning,
                 )
             }
         }

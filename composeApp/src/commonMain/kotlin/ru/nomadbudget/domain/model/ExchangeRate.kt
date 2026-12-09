@@ -51,4 +51,7 @@ class RateTable(rates: List<ExchangeRate>, val base: Currency = Currency.RUB) {
     }
 
     fun cross(from: Currency, to: Currency): Double = basePerUnit(from) / basePerUnit(to)
+
+    fun crossOrNull(from: Currency, to: Currency): Double? =
+        if (hasRate(from) && hasRate(to)) cross(from, to) else null
 }
