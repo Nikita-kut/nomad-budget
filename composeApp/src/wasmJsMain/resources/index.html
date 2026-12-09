@@ -172,11 +172,27 @@
         var LONG_LOAD = 15000;
         var GIVE_UP = 60000;
 
-        function hasCanvas() {
-            if (root.querySelector('canvas')) return true;
+        function findCanvas() {
+            if (root.querySelector('canvas')) return root.querySelector('canvas');
             var all = root.querySelectorAll('*');
-            for (var i = 0; i < all.length; i++) if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return true;
-            return false;
+            for (var i = 0; i < all.length; i++) {
+                if (all[i].shadowRoot && all[i].shadowRoot.querySelector('canvas')) return all[i].shadowRoot.querySelector('canvas');
+            }
+            return null;
+        }
+
+        function hasCanvas() {
+            var canvas = findCanvas();
+            return !!(canvas && canvas.width > 0 && canvas.height > 0);
+        }
+
+        function canvasReport() {
+            var canvas = findCanvas();
+            if (!canvas) return 'холста нет';
+            var box = canvas.getBoundingClientRect();
+            return 'холст ' + canvas.width + '×' + canvas.height +
+                ', на экране ' + Math.round(box.width) + '×' + Math.round(box.height) +
+                ', окно ' + window.innerWidth + '×' + window.innerHeight;
         }
 
         function storageSize() {
@@ -291,6 +307,14 @@
                 return;
             }
             var elapsed = Date.now() - started;
+            if (!boot.error && findCanvas() && !hasCanvas() && elapsed > 8000) {
+                boot.stage = 'zero-canvas';
+                boot.error = 'Приложение не смогло развернуться на экране';
+                boot.detail = canvasReport();
+                boot.errorAt = Date.now();
+                showError();
+                return;
+            }
             if (elapsed > LONG_LOAD && status && !boot.error) {
                 status.textContent = 'Приложение всё ещё загружается: около 6 МБ, на слабой связи это занимает дольше.';
             }
