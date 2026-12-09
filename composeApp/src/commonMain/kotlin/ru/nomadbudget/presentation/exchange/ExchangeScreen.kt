@@ -52,6 +52,7 @@ import ru.nomadbudget.presentation.components.CenteredLazyColumn
 import ru.nomadbudget.presentation.components.currencyColor
 import ru.nomadbudget.presentation.components.ChartPanel
 import ru.nomadbudget.presentation.components.ChartPeriod
+import ru.nomadbudget.presentation.charts.ChartLegend
 import ru.nomadbudget.presentation.charts.MultiLineChart
 import ru.nomadbudget.presentation.charts.LegendEntry
 import ru.nomadbudget.presentation.components.Ui
@@ -272,17 +273,19 @@ private fun ExchangeRow(exchange: Transaction.Exchange, state: HomeState, onDele
 private fun ExchangeRateChart(data: ExchangeSeries, state: HomeState) {
     val mineColor = currencyColor(if (data.unit == state.base) data.price else data.unit, state)
     val tableColor = MaterialTheme.colorScheme.outline
-    val withTable = data.points.all { it.table != null }
     ChartPanel(
         title = "${data.unit.code} → ${data.price.code}: твой курс в обменах",
-        hint = "сколько ${data.price.code} давали за ${MoneyFormat.unitLabel(1L, data.unit)}" + if (withTable) "; выше линии таблицы — обмен выгодный" else "",
-        legend = listOfNotNull(LegendEntry("твой курс", mineColor), LegendEntry("по таблице в тот день", tableColor).takeIf { withTable }),
+        hint = "сколько ${data.price.code} давали за ${MoneyFormat.unitLabel(1L, data.unit)}",
+        legend = emptyList(),
         totalPoints = data.points.size,
         periods = EXCHANGE_PERIODS,
         stateKey = data.unit.code + data.price.code,
     ) { from, visible ->
-        val slice = data.points.drop(from)
-        val series = listOfNotNull(slice.map { it.mine }, slice.map { it.table ?: it.mine }.takeIf { withTable })
+        val slice = data.points.drop(from).takeLast(visible)
+        val table = slice.mapNotNull { it.table }
+        val withTable = table.size == slice.size
+        val series = listOfNotNull(slice.map { it.mine }, table.takeIf { withTable })
+        ChartLegend(listOfNotNull(LegendEntry("твой курс", mineColor), LegendEntry("по таблице в тот день", tableColor).takeIf { withTable }))
         MultiLineChart(
             series = series,
             colors = listOf(mineColor, tableColor).take(series.size),
@@ -291,6 +294,13 @@ private fun ExchangeRateChart(data: ExchangeSeries, state: HomeState) {
             formatY = MoneyFormat::formatQuote,
             visibleCount = visible,
         )
+        if (!withTable) {
+            Text(
+                "Для части показанных обменов нет курса по таблице",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

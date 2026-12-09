@@ -216,7 +216,7 @@ fun ChartPanel(
                 OutlinedIconButton(onClick = { zoom = (visible + step).coerceAtMost(count) }, enabled = visible < count, modifier = Modifier.size(32.dp)) { Text("−") }
                 OutlinedIconButton(onClick = { zoom = (visible - step).coerceAtLeast(lower) }, enabled = visible > lower, modifier = Modifier.size(32.dp)) { Text("+") }
             }
-            ChartLegend(legend)
+            if (legend.isNotEmpty()) ChartLegend(legend)
             chart(totalPoints - count, visible)
             Text(
                 if (visible < count) "показаны последние $visible из $count · нажми или наведи на график, чтобы увидеть значение" else "нажми или наведи на график, чтобы увидеть значение",
