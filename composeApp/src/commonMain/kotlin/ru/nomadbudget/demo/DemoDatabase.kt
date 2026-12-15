@@ -162,7 +162,7 @@ private class DemoSeed(private val db: DemoDatabase) {
     )
     private var loanB = Debt(
         id = "debt_b", name = "Рассрочка Б", currency = Currency.RUB,
-        principalRemaining = Money.rub(4_000_000L), monthlyPayment = Money.rub(500_000L), ratePercent = null, payDay = 25,
+        principalRemaining = Money.rub(4_000_000L), monthlyPayment = Money.rub(500_000L), ratePercent = 0.0, payDay = 25,
     )
 
     fun fill() {

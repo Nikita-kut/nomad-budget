@@ -7,6 +7,8 @@ import org.koin.dsl.module
 import ru.nomadbudget.core.SystemToday
 import ru.nomadbudget.core.TodayProvider
 import ru.nomadbudget.data.local.DraftsStore
+import ru.nomadbudget.data.local.StrategyStore
+import ru.nomadbudget.domain.repository.StrategyRepository
 import ru.nomadbudget.data.local.LocalStore
 import ru.nomadbudget.data.local.OfflineCache
 import ru.nomadbudget.data.local.PendingQueue
@@ -68,6 +70,7 @@ val appModule = module {
     single<TodayProvider> { SystemToday }
     single { OfflineCache(get()) } bind OfflineStatus::class
     single { PendingQueue(get()) }
+    single<StrategyRepository> { StrategyStore(get(), get<AuthRepository>()::currentUserId) }
     single<DraftRepository> { DraftsStore(get(), inbox = get(DEVICE_STORE)) }
 
     single<UserSettingsRepository> { UserSettingsRepositoryImpl(get(), get()) }

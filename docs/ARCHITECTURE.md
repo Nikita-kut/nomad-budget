@@ -78,3 +78,7 @@ python3 -m unittest tools/rates/test_bank_watch.py tools/rates/test_bank_widgets
 | `local` | локальный `supabase start` | `nomad_budget_local:*` | `ru.nomadbudget.local` |
 
 Сборка падает, если окружение и адрес не сходятся: `staging` с адресом прода или `prod` с чужим адресом. Staging- и прод-сайт живут на одном домене `github.io`, поэтому хранилище браузера разделено префиксом. Кеш сервис-воркера привязан к своей папке и не трогает кеш соседнего сайта.
+
+## Стратегия
+
+В commonMain адаптер StrategySnapshotBuilder читает HomeState и формирует датированный StrategySnapshot. StrategyForecast, StrategySearch и StrategyCapital работают с неизменяемыми входами в domain/logic. Денежные поля Long — минимальные единицы базы, Debt и firstDue используют валюту договора. Состояние редактирования принадлежит экрану. StrategyRepository сохраняет только версионированные параметры через StrategyStore и UserScopedStore. Demo использует InMemoryStore. Очередь операций и сервер в сохранении сценария не участвуют. См. [правила прогноза](PLANNING.md#стратегия).

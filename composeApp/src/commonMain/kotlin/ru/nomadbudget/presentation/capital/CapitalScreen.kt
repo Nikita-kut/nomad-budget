@@ -77,6 +77,7 @@ private val HORIZONS = listOf(CapitalModel.YEAR_MONTHS to "1 год", CapitalMod
 @Composable
 fun CapitalScreen(
     state: HomeState,
+    onStrategy: () -> Unit,
     onAddGoal: (String, Money, LocalDate) -> Unit,
     onUpdateGoal: (CapitalGoal) -> Unit,
     onDeleteGoal: (String) -> Unit,
@@ -92,6 +93,12 @@ fun CapitalScreen(
 
     CenteredLazyColumn {
         item { SummaryTiles(capital, wide) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Сравни досрочки, резерв и инвестиции", modifier = Modifier.weight(1f))
+                TextButton(onClick = onStrategy) { Text("Стратегия →") }
+            }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Прогноз капитала", hint = "капитал = все счета − долги", info = Hints.CAPITAL_FORECAST, modifier = Modifier.weight(1f))

@@ -35,6 +35,7 @@ fun MoreScreen(
     onBalanceCheck: () -> Unit,
     onRates: () -> Unit,
     onCharts: () -> Unit,
+    onStrategy: () -> Unit,
     onCapital: () -> Unit,
     onExchange: () -> Unit,
     onDebts: () -> Unit,
@@ -81,7 +82,11 @@ fun MoreScreen(
                         analytics.forEachIndexed { index, feature ->
                             if (index > 0) HorizontalDivider()
                             when (feature) {
-                                Feature.CAPITAL_SCREEN -> MenuRow("Капитал", "счета минус долги, прогноз, цели", onCapital)
+                                Feature.CAPITAL_SCREEN -> {
+                                    MenuRow("Капитал", "счета минус долги, прогноз, цели", onCapital)
+                                    HorizontalDivider()
+                                    MenuRow("Стратегия", "сравнить досрочки, резерв и инвестиции", onStrategy)
+                                }
                                 Feature.CHARTS_SCREEN -> MenuRow("Графики", "доходы, расходы, резерв по месяцам", onCharts)
                                 else -> MenuRow(
                                     "Курсы валют",
