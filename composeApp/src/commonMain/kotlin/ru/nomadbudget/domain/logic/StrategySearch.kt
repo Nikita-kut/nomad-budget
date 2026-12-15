@@ -5,7 +5,7 @@ object StrategySearch {
     const val CONTRIBUTION = "contribution"
     const val BONUS = "bonusDebtPercent"
     const val ORDER = "order"
-    const val MAX_CANDIDATES = 108
+    const val MAX_CANDIDATES = 324
 
     data class Choice(val settings: StrategySettings, val result: StrategyResult, val examined: Int)
 
@@ -58,6 +58,12 @@ object StrategySearch {
         return settings.copy(expenses = expenses, essential = settings.essential ?: current)
     }
 
+    fun orders(snapshot: StrategySnapshot, settings: StrategySettings): List<DebtOrder> {
+        val ranks = snapshot.debts.mapNotNull { settings.loans[it.id]?.rank }
+        val manual = ranks.size == snapshot.debts.size && ranks.distinct().size == ranks.size && ranks.size > 1
+        return (listOf(settings.order) + DebtOrder.entries.filter { it != DebtOrder.MANUAL || manual }).distinct()
+    }
+
     fun search(
         snapshot: StrategySnapshot,
         settings: StrategySettings,
@@ -67,9 +73,10 @@ object StrategySearch {
         val expenseValues = values(settings, snapshot, EXPENSES, settings.expenses ?: snapshot.expenses, advanced)
         val contributionValues = values(settings, snapshot, CONTRIBUTION, settings.contribution, advanced)
         val bonusValues = values(settings, snapshot, BONUS, settings.bonusDebtPercent.toLong(), advanced)
-        val orders = if (ORDER !in settings.locks) {
-            listOf(settings.order, DebtOrder.SAFETY, DebtOrder.RATE, DebtOrder.SMALLEST).distinct()
-        } else listOf(settings.order)
+        val orders = if (ORDER in settings.locks) listOf(settings.order) else orders(snapshot, settings)
+        val rules = if (advanced && settings.compareReserveRules) {
+            (listOf(settings.reserveRule) + ReserveRule.entries).distinct()
+        } else listOf(settings.reserveRule)
         val candidates = mutableListOf<Pair<StrategySettings, StrategyResult>>()
         val seen = mutableSetOf<StrategySettings>()
         fun evaluate(candidate: StrategySettings) {
@@ -77,9 +84,10 @@ object StrategySearch {
             val result = calculate(snapshot, candidate)
             if (result.error == null && result.rows.isNotEmpty() && result.deficit <= 0) candidates += candidate to result
         }
-        for (order in orders) for (expense in expenseValues) for (contribution in contributionValues) for (bonus in bonusValues) {
+        for (rule in rules) for (order in orders) for (expense in expenseValues) for (contribution in contributionValues) for (bonus in bonusValues) {
             if (seen.size >= MAX_CANDIDATES) break
             evaluate(withExpenses(snapshot, settings, expense).copy(
+                reserveRule = rule,
                 order = order,
                 contribution = if (CONTRIBUTION in settings.locks) settings.contribution else contribution,
                 bonusDebtPercent = if (BONUS in settings.locks) settings.bonusDebtPercent else bonus.toInt(),

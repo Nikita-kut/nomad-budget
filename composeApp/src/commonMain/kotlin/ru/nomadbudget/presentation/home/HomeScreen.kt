@@ -307,7 +307,7 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
             Tab(DebtsRoute, "Кредиты", AppIcons.CreditCard, primary = false, group = "Деньги", feature = Feature.DEBTS_SCREEN) { it.isOn<DebtsRoute>() },
             Tab(ExchangeRoute, "Обмен", AppIcons.Swap, primary = false, group = "Деньги", feature = Feature.CURRENCIES_EXCHANGE) { it.isOn<ExchangeRoute>() },
             Tab(CapitalRoute, "Капитал", AppIcons.PiggyBank, primary = false, group = "Анализ", feature = Feature.CAPITAL_SCREEN) { it.isOn<CapitalRoute>() },
-            Tab(StrategyRoute, "Стратегия", AppIcons.Merge, primary = false, group = "Анализ", feature = Feature.CAPITAL_SCREEN) { it.isOn<StrategyRoute>() },
+            Tab(StrategyRoute, "Стратегия", AppIcons.Merge, primary = false, group = "Анализ", feature = Feature.CAPITAL_STRATEGY) { it.isOn<StrategyRoute>() },
             Tab(ChartsRoute, "Графики", AppIcons.ChartColumn, primary = false, group = "Анализ", feature = Feature.CHARTS_SCREEN) { it.isOn<ChartsRoute>() },
             Tab(RatesRoute, "Курсы", AppIcons.ChartLine, primary = false, group = "Анализ", feature = Feature.CURRENCIES_RATES) { it.isOn<RatesRoute>() },
             Tab(MoreRoute, "Ещё", AppIcons.More, primary = true) {
@@ -542,11 +542,13 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
                                 )
                             }
                             composable<ChartsRoute> { ChartsScreen(state = state, wide = wide) }
-                            composable<StrategyRoute> { StrategyScreen(state, wide) }
+                            composable<StrategyRoute> {
+                                if (features.isOn(Feature.CAPITAL_STRATEGY)) StrategyScreen(state, wide)
+                            }
                             composable<CapitalRoute> {
                                 CapitalScreen(
                                     state = state,
-                                    onStrategy = { navController.navigate(StrategyRoute) },
+                                    onStrategy = if (features.isOn(Feature.CAPITAL_STRATEGY)) ({ navController.navigate(StrategyRoute) }) else null,
                                     onAddGoal = viewModel::addCapitalGoal,
                                     onUpdateGoal = viewModel::updateCapitalGoal,
                                     onDeleteGoal = viewModel::deleteCapitalGoal,
@@ -606,7 +608,10 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
                                 MyTicketsScreen(repository = koinInject(), onNew = ticketLauncher::open, onBack = back)
                             }
                             composable<AdminRoute> {
-                                AdminScreen(access = koinInject(), myUserId = koinInject<AuthRepository>().currentUserId, onBack = back)
+                                AdminScreen(access = koinInject(), myUserId = koinInject<AuthRepository>().currentUserId, onBack = back) { feature, stage ->
+                                    featureAccess = featureAccess?.let { it.copy(stages = it.stages + (feature.key to stage)) }
+                                    featureReload++
+                                }
                             }
                             composable<CategoriesRoute> {
                                 CategoriesScreen(

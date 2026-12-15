@@ -83,6 +83,7 @@ class StrategyForecastTest {
             loans = mapOf("a" to StrategyLoan(rank = 1), "b" to StrategyLoan(rank = 2),
                 "c" to StrategyLoan(role = DebtRole.SCHEDULE)))
         val row = StrategyForecast.calculate(input, settings).rows.single()
+        assertEquals(listOf("a", "b"), row.earlyOrder)
         assertEquals(listOf(15L, 70L, 0L), row.payments.map { it.early })
         assertEquals(5L, row.payments[2].regular)
         assertEquals(0L, row.cash)
@@ -238,5 +239,17 @@ class StrategyForecastTest {
             assertEquals(90L, result.rows.single().debt)
             assertEquals(null, result.finish)
         }
+    }
+
+    @Test
+    fun payoutsCoverCurrentExpensesWithoutReinvestingTheRemainder() {
+        val settings = StrategySettings(months = 2, invested = 12000, payoutPercent = 12.0, withdraw = true)
+        val result = StrategyForecast.calculate(snapshot(expenses = 100), settings)
+        assertEquals(listOf(120L, 119L), result.rows.map { it.payout })
+        assertEquals(listOf(20L, 39L), result.rows.map { it.cash })
+        assertEquals(listOf(11880L, 11761L), result.rows.map { it.invested })
+        assertTrue(result.rows.all { it.investedChange == 0L })
+        assertEquals(10L, StrategyForecast.calculate(snapshot(expenses = 130), settings).deficit)
+        assertEquals(100L, StrategyForecast.calculate(snapshot(expenses = 100), settings.copy(withdraw = false)).deficit)
     }
 }

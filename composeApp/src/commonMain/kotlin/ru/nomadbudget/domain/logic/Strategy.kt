@@ -3,6 +3,7 @@ package ru.nomadbudget.domain.logic
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import ru.nomadbudget.domain.model.Debt
+import ru.nomadbudget.domain.model.FundTarget
 import ru.nomadbudget.domain.model.Period
 import ru.nomadbudget.domain.model.RateTable
 
@@ -10,8 +11,11 @@ data class StrategyFund(
     val balance: Long,
     val contribution: Long,
     val firstContribution: Long,
-    val coveredExpense: Long,
-    val firstCoveredExpense: Long,
+    val targetLimit: Long,
+    val firstTargetLimit: Long,
+    val target: FundTarget? = null,
+    val categoryLimit: Long = targetLimit,
+    val firstCategoryLimit: Long = firstTargetLimit,
 )
 
 data class StrategySnapshot(
@@ -81,6 +85,7 @@ data class StrategySettings(
     val withdraw: Boolean = false,
     val goal: StrategyGoal? = null,
     val profile: FlexProfile? = null,
+    val compareReserveRules: Boolean = false,
     val locks: Set<String> = emptySet(),
     val ranges: Map<String, StrategyRange> = emptyMap(),
 )
@@ -113,6 +118,8 @@ data class StrategyMonth(
     val payout: Long,
     val fundChange: Long,
     val phaseTwo: Boolean,
+    val reserveBlocksEarly: Boolean = false,
+    val earlyOrder: List<String> = emptyList(),
 ) {
     val debt get() = payments.sumOf { it.remaining }
     val regular get() = payments.sumOf { it.regular }

@@ -126,13 +126,13 @@ internal fun StrategyEditor(
                 Page.DEBTS -> item { StrategyDebts(snapshot, settings, change) }
                 Page.CAPITAL -> item { StrategyCapitalPanel(snapshot, settings, change) }
                 Page.COMPARE -> item {
-                    StrategyComparison(snapshot, settings, result, saved, change) {
+                    StrategyComparison(snapshot, settings, result, saved, wide, change) {
                         previous = name to settings
                         name = ""
                         settings = it
                     }
                 }
-                Page.CALENDAR -> itemsIndexed(result.rows) { i, row -> StrategyMonthCard(snapshot, i, row) }
+                Page.CALENDAR -> itemsIndexed(result.rows) { i, row -> StrategyMonthCard(snapshot, i, row, settings.order) }
             }
         }
     }

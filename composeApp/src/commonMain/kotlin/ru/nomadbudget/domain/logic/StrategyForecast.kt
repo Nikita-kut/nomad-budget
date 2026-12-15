@@ -4,6 +4,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
 import ru.nomadbudget.domain.model.Debt
 import ru.nomadbudget.domain.model.DebtCalculator
+import ru.nomadbudget.domain.model.FundTarget
 import ru.nomadbudget.domain.model.Money
 import ru.nomadbudget.domain.model.Period
 import kotlin.math.min
@@ -54,14 +55,8 @@ object StrategyForecast {
             val budget = if (paused) settings.essential ?: normal else normal
             val plannedExpense = (budget - if (month == 1) snapshot.spentExpenses else 0L).coerceAtLeast(0L)
             val expenses = plannedExpense + if (month == settings.shockAt) settings.shock else 0L
-            var coveredTotal = 0L
             val openingFunds = fundBalances.sum()
-            snapshot.funds.forEachIndexed { index, fund ->
-                val planned = if (month == 1) fund.firstCoveredExpense else fund.coveredExpense
-                val covered = minOf(plannedExpense - coveredTotal, fundBalances[index], planned)
-                coveredTotal += covered
-                fundBalances[index] -= covered
-            }
+            val coveredTotal = coverExpenses(snapshot.funds, fundBalances, plannedExpense, month == 1)
             var regularTotal = 0L
             for (state in states) {
                 if (state.principal <= 0L || !state.debt.isActiveIn(period)) continue
@@ -80,7 +75,12 @@ object StrategyForecast {
                 payments[state] = StrategyPayment(state.debt.id, regular, actualInterest, 0L, remaining.getValue(state))
                 regularTotal += regular
             }
-            var available = cash + income + bonus + coveredTotal - expenses - regularTotal
+            val earnings = (invested * monthlyReturn).roundToLong().coerceAtLeast(-invested)
+            invested += earnings
+            val payout = if (settings.withdraw) min(invested, (invested * settings.payoutPercent / 1200.0).roundToLong()) else 0L
+            invested -= payout
+            withdrawnCash += payout
+            var available = cash + payout + income + bonus + coveredTotal - expenses - regularTotal
             if (available < 0L) {
                 if (!settings.useReserve || available + reserve < 0L) {
                     return StrategyResult(rows, "Недостаточно денег в периоде $month", -available - if (settings.useReserve) reserve else 0L, hasPriority)
@@ -124,7 +124,10 @@ object StrategyForecast {
             cash -= reserveMove
             val protectedBonus = if (reserve < target) (bonusReserve - reserveMove).coerceAtLeast(0L) else 0L
             var debtBudget = (cash - protectedCash - protectedBonus).coerceAtLeast(0L)
-            if (settings.reserveRule == ReserveRule.TWO_STEPS && reserve < floor || settings.reserveRule == ReserveRule.FIRST && reserve < target) debtBudget = 0L
+            val reserveBlocksEarly = settings.reserveRule == ReserveRule.TWO_STEPS && reserve < floor ||
+                settings.reserveRule == ReserveRule.FIRST && reserve < target
+            if (reserveBlocksEarly) debtBudget = 0L
+            val earlyOrder = mutableListOf<String>()
 
             val priorities = states.filter { it.principal > 0L && (settings.loans[it.debt.id]?.role ?: DebtRole.PRIORITY) == DebtRole.PRIORITY }
                 .filter { month >= (settings.loans[it.debt.id]?.fromMonth ?: 1) }
@@ -135,6 +138,7 @@ object StrategyForecast {
                 val early = min(state.principal, min(debtBudget, loan?.limit ?: Long.MAX_VALUE))
                 if (early <= 0L) continue
                 applyEarly(state, early, loan?.reducePayment == true, payments)
+                earlyOrder += state.debt.id
                 debtBudget -= early
                 cash -= early
             }
@@ -151,17 +155,12 @@ object StrategyForecast {
                     val early = min(state.principal, min(mortgageBudget, loan?.limit ?: Long.MAX_VALUE))
                     if (early <= 0L) continue
                     applyEarly(state, early, loan?.reducePayment == true, payments)
+                    earlyOrder += state.debt.id
                     mortgageBudget -= early
                     cash -= early
                 }
             }
-            val earnings = (invested * monthlyReturn).roundToLong().coerceAtLeast(-invested)
-            invested += earnings
-            val payout = if (settings.withdraw) min(invested, (invested * settings.payoutPercent / 1200.0).roundToLong()) else 0L
-            invested -= payout
-            cash += payout
-            withdrawnCash += payout
-            val investedChange = if (phaseTwo) (cash - payout - protectedCash - protectedBonus).coerceAtLeast(0L) else 0L
+            val investedChange = if (phaseTwo) (cash - protectedCash - protectedBonus).coerceAtLeast(0L) else 0L
             cash -= investedChange
             invested += investedChange
             val paymentRows = states.map { payments.getValue(it).copy(remaining = it.principal) }
@@ -169,10 +168,33 @@ object StrategyForecast {
                 states.sumOf { if (it.principal > 0L) it.payment else 0L },
                 states.filter { (settings.loans[it.debt.id]?.role ?: DebtRole.PRIORITY) == DebtRole.PRIORITY }.sumOf { it.principal },
                 cash, fundBalances.sum(), reserve, reserve - reserveBefore, invested, investedChange,
-                earnings, payout, fundBalances.sum() - openingFunds, phaseTwo)
+                earnings, payout, fundBalances.sum() - openingFunds, phaseTwo, reserveBlocksEarly, earlyOrder)
             period = nextPeriod
         }
         return StrategyResult(rows, hasPriority = hasPriority)
+    }
+
+    internal fun coverExpenses(funds: List<StrategyFund>, balances: MutableList<Long>, expenses: Long, first: Boolean): Long {
+        if (funds.isEmpty() || expenses == 0L) return 0L
+        val categories = mutableMapOf<String, Long>()
+        val targets = mutableMapOf<FundTarget, Long>()
+        var left = expenses
+        for (i in funds.indices.sortedBy { funds[it].target?.subcategoryId == null }) {
+            val fund = funds[i]
+            val target = fund.target
+            val category = if (first) fund.firstCategoryLimit else fund.categoryLimit
+            val limit = if (first) fund.firstTargetLimit else fund.targetLimit
+            val categoryLeft = categories[target?.categoryId] ?: category
+            val targetLeft = targets[target] ?: limit
+            val covered = minOf(left, balances[i], categoryLeft, targetLeft)
+            if (target != null) {
+                categories[target.categoryId] = categoryLeft - covered
+                targets[target] = targetLeft - covered
+            }
+            balances[i] -= covered
+            left -= covered
+        }
+        return expenses - left
     }
 
     private fun comparator(settings: StrategySettings): Comparator<LoanState> = Comparator { a, b ->

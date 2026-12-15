@@ -79,4 +79,12 @@ class ModulesScreenUiTest {
         list.performScrollToNode(androidx.compose.ui.test.hasTestTag(ModulesTags.module(AppModule.INBOX)))
         kotlin.test.assertFails { list.performScrollToNode(androidx.compose.ui.test.hasTestTag(ModulesTags.module(AppModule.CHARTS))) }
     }
+
+    @Test
+    fun ownerCanHideStrategyWithoutTurningCapitalOff() = runComposeUiTest {
+        setContent { AppTheme { ModulesScreen(state(), FeatureState(isAdmin = true), { m, b -> saved += m to b }, onBack = null) } }
+        tap(ModulesTags.block(Feature.CAPITAL_STRATEGY))
+        waitForIdle()
+        assertEquals(emptySet<String>() to setOf("capital.strategy"), saved.single())
+    }
 }

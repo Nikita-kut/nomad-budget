@@ -81,4 +81,21 @@ class FeaturesTest {
         assertFalse(state.isOn(Feature.BANK_WATCH_RATES))
         assertFalse(state.isOn(AppModule.BANK_WATCH))
     }
+
+    @Test
+    fun strategyIsAnIndependentCapitalBlockWithOwnerRollout() {
+        val strategy = Feature.CAPITAL_STRATEGY
+        val owner = FeatureState(isAdmin = true)
+        assertFalse(FeatureState().isOn(strategy))
+        assertTrue(owner.isOn(strategy))
+        assertFalse(owner.copy(stages = mapOf(strategy.key to Stage.OFF)).isOn(strategy))
+        val released = FeatureState(stages = mapOf(strategy.key to Stage.ALL))
+        assertTrue(released.copy(blocksOff = setOf(Feature.CAPITAL_SCREEN.key)).isOn(strategy))
+        val hidden = released.copy(blocksOff = setOf(strategy.key))
+        assertFalse(hidden.isOn(strategy))
+        assertTrue(hidden.isOn(Feature.CAPITAL_SCREEN))
+        assertFalse(released.copy(modulesOff = setOf("capital")).isOn(strategy))
+        assertFalse(released.copy(modulesOff = setOf("cushion")).isOn(strategy))
+        assertTrue(FeatureState.EVERYTHING.isOn(strategy))
+    }
 }

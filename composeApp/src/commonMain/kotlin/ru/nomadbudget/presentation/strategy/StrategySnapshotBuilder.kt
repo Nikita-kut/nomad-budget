@@ -63,44 +63,42 @@ fun HomeState.strategySnapshot(): Result<StrategySnapshot> = runCatching {
     fun baseMinor(money: Money): Long = if (money.isZero) 0L else rates.toBase(money).minor
     fun balance(role: AccountRole): Long = liveAccounts.filter { it.role == role }.sumOf { account -> baseMinor(balancesNow.getValue(account.id)) }
     val currentFunds = currentMonth.funds
-    val remainingExpense = (currentMonth.flexiblePlanned - currentMonth.flexibleFact).coerceAtLeastZero().minor
     val fullExpense = currentMonth.flexiblePlanned.minor.coerceAtLeast(0L)
-    var fullCoverageLeft = fullExpense
-    var firstCoverageLeft = remainingExpense
+    val budgets = currentMonth.envelopes.associateBy { it.category.id }
     val strategyFunds = currentFunds.map { fund ->
-        val full = minOf(fund.covers.minor.coerceAtLeast(0L), fullCoverageLeft)
-        fullCoverageLeft -= full
         val target = fund.account.fundTarget
-        val targetRemaining = if (target == null) 0L else currentMonth.envelopes.filter { it.category.id == target.categoryId }.sumOf { budget ->
-            if (target.subcategoryId == null) (budget.planned - budget.fact).coerceAtLeastZero().minor
-            else budget.items.filter { it.subcategory?.id == target.subcategoryId }.sumOf { item ->
-                (item.planned?.minus(item.fact) ?: Money.zero(base)).coerceAtLeastZero().minor
-            }
-        }
-        val first = minOf(full, targetRemaining, fund.balance.minor.coerceAtLeast(0L) + fund.contributionLeft.minor.coerceAtLeast(0L), firstCoverageLeft)
-        firstCoverageLeft -= first
+        val budget = target?.let { budgets[it.categoryId] }
+        val category = budget?.planned?.minor?.coerceAtLeast(0L) ?: 0L
+        val firstCategory = budget?.remaining?.minor?.coerceAtLeast(0L) ?: 0L
+        val item = budget?.items?.firstOrNull { it.subcategory?.id == target.subcategoryId }
         StrategyFund(
             balance = fund.balance.minor,
             contribution = fund.monthlyPlanned?.minor ?: 0L,
             firstContribution = fund.contributionLeft.minor,
-            coveredExpense = full,
-            firstCoveredExpense = first,
+            targetLimit = if (target?.subcategoryId == null) category else item?.planned?.minor?.coerceAtLeast(0L) ?: 0L,
+            firstTargetLimit = if (target?.subcategoryId == null) firstCategory else item?.remaining?.minor?.coerceAtLeast(0L) ?: 0L,
+            target = target,
+            categoryLimit = category,
+            firstCategoryLimit = firstCategory,
         )
     }
     val firstInterest = currentMonth.debts.mapNotNull { obligation ->
         val debt = obligation.debt
         if (obligation.regularLeft.isZero || obligation.regularPaid.isZero ||
             debt.ratePercent == null || debt.ratePercent == 0.0 || debt.currency != base) return@mapNotNull null
-        val payments = debtPayments.filter { it.debtId == debt.id && !it.debtEarly && it.date in current && it.date <= today }
-        val repaid = payments.sumOf { payment ->
+        val payments = debtPayments.filter { it.debtId == debt.id && it.date in current && it.date <= today }
+        val firstPaymentDate = payments.filterNot { it.debtEarly }.minOf { it.date }
+        var paidInterest = 0L
+        var repaid = 0L
+        for (payment in payments.filter { it.date >= firstPaymentDate }) {
             val body = payment.debtPrincipal
             check(body != null && body.currency == base && body.minor in 0..payment.amountBase.minor) {
                 "Для частичного платежа по кредиту «${debt.name}» нужна сумма погашенного тела."
             }
-            body.minor
+            if (!payment.debtEarly) paidInterest += payment.amountBase.minor - body.minor
+            repaid += body.minor
         }
         val beforePayment = debt.copy(principalRemaining = debt.principalRemaining + Money(repaid, base))
-        val paidInterest = obligation.regularPaid.minor - repaid
         debt.id to (DebtCalculator.monthlyInterest(beforePayment).minor - paidInterest).coerceAtLeast(0L)
     }.toMap()
     val warnings = buildList {

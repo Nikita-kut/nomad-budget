@@ -24,6 +24,7 @@ enum class Feature(val key: String, val module: AppModule?, val title: String, v
     FUNDS_PLAN("funds.plan", AppModule.FUNDS, "Отложить в копилки в плане"),
     FUNDS_ACCOUNTS("funds.accounts", AppModule.FUNDS, "Копилки на экране счетов"),
     CAPITAL_SCREEN("capital.screen", AppModule.CAPITAL, "Экран «Капитал»"),
+    CAPITAL_STRATEGY("capital.strategy", AppModule.CAPITAL, "Экран «Стратегия»", defaultStage = Stage.OWNER),
     CAPITAL_PLAN_FORECAST("capital.plan_forecast", AppModule.CAPITAL, "Прогноз капитала в плане"),
     CHARTS_SCREEN("charts.screen", AppModule.CHARTS, "Экран «Графики»"),
     CURRENCIES_EXCHANGE("currencies.exchange", AppModule.CURRENCIES, "Экран «Обмен»"),

@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import ru.nomadbudget.demo.DemoDatabase
+import ru.nomadbudget.domain.logic.StrategySnapshot
 import ru.nomadbudget.domain.logic.StrategyForecast
 import ru.nomadbudget.domain.logic.StrategySettings
 import ru.nomadbudget.domain.logic.BudgetLine
@@ -21,11 +22,25 @@ import ru.nomadbudget.domain.model.Money
 import ru.nomadbudget.domain.model.RateSource
 import ru.nomadbudget.domain.model.RateTable
 import ru.nomadbudget.domain.model.SalaryCycle
+import ru.nomadbudget.domain.model.Subcategory
 import ru.nomadbudget.domain.model.Transaction
 import ru.nomadbudget.domain.model.UserSettings
 import ru.nomadbudget.presentation.home.HomeState
 
 class StrategySnapshotBuilderTest {
+    private fun StrategySnapshot.coverage(first: Boolean): List<Long> {
+        val balances = funds.map { it.balance }.toMutableList()
+        fun allocate(firstPeriod: Boolean): List<Long> {
+            val before = balances.toList()
+            StrategyForecast.coverExpenses(funds, balances, if (firstPeriod) expenses - spentExpenses else expenses, firstPeriod)
+            return balances.indices.map { before[it] - balances[it] }
+        }
+        if (first) return allocate(true)
+        allocate(true)
+        for (i in balances.indices) balances[i] += funds[i].firstContribution
+        return allocate(false)
+    }
+
     private val today = LocalDate(2026, 12, 15)
     private val period = SalaryCycle.periodContaining(today, 5)
     private val income = Category("income", "Доход", CategoryKind.INCOME)
@@ -65,7 +80,59 @@ class StrategySnapshotBuilderTest {
         assertEquals(3_000L, snapshot.spentExpenses)
         assertEquals(2_000L, snapshot.firstDue[loan.id])
         assertEquals(7_000L, snapshot.funds.single().balance)
-        assertEquals(7_000L, snapshot.funds.single().firstCoveredExpense)
+        assertEquals(7_000L, snapshot.coverage(true).single())
+    }
+
+    @Test
+    fun emptiedFundLeavesCoverageToAnotherFundWithTheSameTarget() {
+        val first = fund.copy(openingBalance = Money.rub(1_000))
+        val second = first.copy(id = "second")
+        val transfer = Transaction.Transfer("transfer", today, first.id, reserve.id, Money.rub(1_000), Money.rub(1_000))
+        val home = state(accounts = listOf(life, first, second, reserve), transactions = listOf(transfer), debts = emptyList())
+            .copy(budgetLines = listOf(BudgetLine(expense.id, Money.rub(1_000))))
+        val snapshot = home.strategySnapshot().getOrThrow()
+
+        assertEquals(0L, snapshot.spentExpenses)
+        assertEquals(21_000L, snapshot.reserve)
+        assertEquals(listOf(0L, 1_000L), snapshot.funds.map { it.balance })
+        assertEquals(listOf(0L, 1_000L), snapshot.coverage(true))
+
+        val fundedNextPeriod = home.copy(accounts = listOf(life, first, second.copy(openingBalance = Money.rub(2_000)), reserve))
+            .strategySnapshot().getOrThrow()
+        assertEquals(listOf(0L, 1_000L), fundedNextPeriod.coverage(false))
+        val rows = StrategyForecast.calculate(fundedNextPeriod, StrategySettings(months = 3, buffer = 100_000)).rows
+        assertEquals(listOf(100_000L, 100_000L, 99_000L), rows.map { it.cash })
+        assertEquals(listOf(1_000L, 0L, 0L), rows.map { it.funds })
+    }
+
+    @Test
+    fun paidContributionIsAvailableFromNextPeriod() {
+        val empty = fund.copy(openingBalance = Money.rub(0), fundMonthly = Money.rub(1_000))
+        val funded = fund.copy(id = "funded", openingBalance = Money.rub(1_600))
+        val snapshot = state(accounts = listOf(life, empty, funded), debts = emptyList())
+            .copy(budgetLines = listOf(BudgetLine(expense.id, Money.rub(1_000))))
+            .strategySnapshot().getOrThrow()
+
+        assertEquals(listOf(0L, 1_000L), snapshot.coverage(true))
+        assertEquals(listOf(1_000L, 0L), snapshot.coverage(false))
+    }
+
+    @Test
+    fun categoryAndSubcategoryFundsShareTheRemainingPlan() {
+        val subcategory = Subcategory("subcategory", expense.id, "Подстатья")
+        val subFund = fund.copy(id = "subFund", fundSubcategoryId = subcategory.id)
+        val secondSubFund = subFund.copy(id = "secondSubFund")
+        val paid = Transaction.Expense("paid", today, secondSubFund.id, Money.rub(200), expense.id, subcategory.id, Money.rub(200), RateSource.API)
+        val snapshot = state(accounts = listOf(life, fund, subFund, secondSubFund), transactions = listOf(paid), debts = emptyList())
+            .copy(subcategories = listOf(subcategory), budgetLines = listOf(
+                BudgetLine(expense.id, Money.rub(400)),
+                BudgetLine(expense.id, Money.rub(600), subcategory.id),
+            ))
+            .strategySnapshot().getOrThrow()
+
+        assertEquals(200L, snapshot.spentExpenses)
+        assertEquals(listOf(400L, 400L, 0L), snapshot.coverage(true))
+        assertEquals(listOf(400L, 600L, 0L), snapshot.coverage(false))
     }
 
     @Test
@@ -156,10 +223,42 @@ class StrategySnapshotBuilderTest {
     }
 
     @Test
+    fun partialPaymentInterestRestoresPrincipalRepaidByLaterEarlyPayment() {
+        val debt = loan.copy(principalRemaining = Money.rub(50_000), monthlyPayment = Money.rub(10_000), ratePercent = 12.0)
+        val regular = Transaction.Expense("regular", LocalDate(2026, 12, 12), life.id, Money.rub(400), debtCategory.id, null,
+            Money.rub(400), RateSource.API, debtId = debt.id, debtPrincipal = Money.rub(0))
+        val early = Transaction.Expense("early", today, life.id, Money.rub(50_000), debtCategory.id, null,
+            Money.rub(50_000), RateSource.API, debtId = debt.id, debtPrincipal = Money.rub(50_000), debtEarly = true)
+        fun snapshot(earlyPayment: Transaction.Expense) =
+            state(transactions = listOf(earlyPayment, regular), debts = listOf(debt)).strategySnapshot()
+        val input = snapshot(early).getOrThrow()
+        val payment = StrategyForecast.calculate(input, StrategySettings(months = 1, buffer = 200_000)).rows.single().payments.single()
+
+        assertEquals(9_600L, input.firstDue[debt.id])
+        assertEquals(600L, payment.interest)
+        assertEquals(41_000L, payment.remaining)
+        assertEquals(100L, snapshot(early.copy(date = LocalDate(2026, 12, 11))).getOrThrow().firstInterest[debt.id])
+        assertEquals(600L, snapshot(early.copy(date = regular.date)).getOrThrow().firstInterest[debt.id])
+        assertTrue(snapshot(early.copy(debtPrincipal = null)).exceptionOrNull()?.message.orEmpty().contains("погашенного тела"))
+        assertTrue(snapshot(early.copy(debtPrincipal = Money.rub(50_001))).isFailure)
+    }
+
+    @Test
     fun reserveTransferReducesOnlyFirstContribution() {
         val transfer = Transaction.Transfer("r", today, life.id, reserve.id, Money.rub(600), Money.rub(600))
         val input = state(transactions = listOf(transfer), debts = emptyList()).strategySnapshot().getOrThrow()
         val result = StrategyForecast.calculate(input, StrategySettings(months = 2, target = 50_000, contribution = 1_000))
         assertEquals(listOf(400L, 1_000L), result.rows.map { it.reserveChange })
+    }
+
+    @Test
+    fun sharedCoverageMovesToSecondFundWhenFirstRunsOutInThirdPeriod() {
+        val first = fund.copy(openingBalance = Money.rub(2_000))
+        val data = state(accounts = listOf(life, first, first.copy(id = "second")), debts = emptyList())
+            .copy(budgetLines = listOf(BudgetLine(expense.id, Money.rub(1_000))))
+            .strategySnapshot().getOrThrow()
+        val rows = StrategyForecast.calculate(data, StrategySettings(months = 5, buffer = 100_000)).rows
+        assertEquals(listOf(3_000L, 2_000L, 1_000L, 0L, 0L), rows.map { it.funds })
+        assertEquals(listOf(100_000L, 100_000L, 100_000L, 100_000L, 99_000L), rows.map { it.cash })
     }
 }
