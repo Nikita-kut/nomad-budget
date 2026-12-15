@@ -35,6 +35,7 @@ fun MoreScreen(
     onBalanceCheck: () -> Unit,
     onRates: () -> Unit,
     onCharts: () -> Unit,
+    onStrategy: () -> Unit,
     onCapital: () -> Unit,
     onExchange: () -> Unit,
     onDebts: () -> Unit,
@@ -71,6 +72,7 @@ fun MoreScreen(
             }
             val analytics = listOfNotNull(
                 Feature.CAPITAL_SCREEN.takeIf(FeatureGate::isOn),
+                Feature.CAPITAL_STRATEGY.takeIf(FeatureGate::isOn),
                 Feature.CHARTS_SCREEN.takeIf(FeatureGate::isOn),
                 Feature.CURRENCIES_RATES.takeIf(FeatureGate::isOn),
             )
@@ -82,6 +84,7 @@ fun MoreScreen(
                             if (index > 0) HorizontalDivider()
                             when (feature) {
                                 Feature.CAPITAL_SCREEN -> MenuRow("Капитал", "счета минус долги, прогноз, цели", onCapital)
+                                Feature.CAPITAL_STRATEGY -> MenuRow("Стратегия", "сравнить досрочки, резерв и инвестиции", onStrategy)
                                 Feature.CHARTS_SCREEN -> MenuRow("Графики", "доходы, расходы, резерв по месяцам", onCharts)
                                 else -> MenuRow(
                                     "Курсы валют",

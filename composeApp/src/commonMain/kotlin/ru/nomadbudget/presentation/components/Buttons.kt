@@ -101,10 +101,12 @@ fun AddTile(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, en
 fun SelectionChip(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     FilterChip(
         selected = selected,
+        enabled = enabled,
         onClick = onClick,
         label = { Text(label) },
         elevation = null,

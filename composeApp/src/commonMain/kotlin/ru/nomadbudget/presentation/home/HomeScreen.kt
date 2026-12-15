@@ -100,6 +100,7 @@ import ru.nomadbudget.domain.model.RateSource
 import ru.nomadbudget.domain.repository.KeyValueStore
 import ru.nomadbudget.presentation.accounts.AccountsScreen
 import ru.nomadbudget.presentation.capital.CapitalScreen
+import ru.nomadbudget.presentation.strategy.StrategyScreen
 import ru.nomadbudget.presentation.charts.ChartsScreen
 import ru.nomadbudget.presentation.components.AppIcons
 import ru.nomadbudget.presentation.components.HeaderSkeleton
@@ -154,6 +155,9 @@ object ChartsRoute
 
 @Serializable
 object CapitalRoute
+
+@Serializable
+object StrategyRoute
 
 @Serializable
 object MoreRoute
@@ -303,11 +307,12 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
             Tab(DebtsRoute, "Кредиты", AppIcons.CreditCard, primary = false, group = "Деньги", feature = Feature.DEBTS_SCREEN) { it.isOn<DebtsRoute>() },
             Tab(ExchangeRoute, "Обмен", AppIcons.Swap, primary = false, group = "Деньги", feature = Feature.CURRENCIES_EXCHANGE) { it.isOn<ExchangeRoute>() },
             Tab(CapitalRoute, "Капитал", AppIcons.PiggyBank, primary = false, group = "Анализ", feature = Feature.CAPITAL_SCREEN) { it.isOn<CapitalRoute>() },
+            Tab(StrategyRoute, "Стратегия", AppIcons.Merge, primary = false, group = "Анализ", feature = Feature.CAPITAL_STRATEGY) { it.isOn<StrategyRoute>() },
             Tab(ChartsRoute, "Графики", AppIcons.ChartColumn, primary = false, group = "Анализ", feature = Feature.CHARTS_SCREEN) { it.isOn<ChartsRoute>() },
             Tab(RatesRoute, "Курсы", AppIcons.ChartLine, primary = false, group = "Анализ", feature = Feature.CURRENCIES_RATES) { it.isOn<RatesRoute>() },
             Tab(MoreRoute, "Ещё", AppIcons.More, primary = true) {
                 it.isOn<MoreRoute>() || it.isOn<CategoriesRoute>() || it.isOn<BalanceCheckRoute>() || it.isOn<SettingsRoute>() ||
-                    it.isOn<RatesRoute>() || it.isOn<ChartsRoute>() || it.isOn<CapitalRoute>() || it.isOn<ExchangeRoute>() || it.isOn<DebtsRoute>()
+                    it.isOn<RatesRoute>() || it.isOn<ChartsRoute>() || it.isOn<CapitalRoute>() || it.isOn<StrategyRoute>() || it.isOn<ExchangeRoute>() || it.isOn<DebtsRoute>()
             },
         )
     }
@@ -388,7 +393,7 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
         }
         val back = fun() { navController.popBackStack() }
         val selfCentered = backStack != null && (
-            navController.isOn<ChartsRoute>() || navController.isOn<CapitalRoute>() || navController.isOn<RatesRoute>() || navController.isOn<ExchangeRoute>() ||
+            navController.isOn<ChartsRoute>() || navController.isOn<CapitalRoute>() || navController.isOn<StrategyRoute>() || navController.isOn<RatesRoute>() || navController.isOn<ExchangeRoute>() ||
                 navController.isOn<MoreRoute>() || navController.isOn<CategoriesRoute>() || navController.isOn<BalanceCheckRoute>() ||
                 navController.isOn<AccountsRoute>() || navController.isOn<DebtsRoute>() || navController.isOn<MonthRoute>() || navController.isOn<PlanningRoute>() ||
                 navController.isOn<SettingsRoute>()
@@ -404,7 +409,7 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = { if (!onEntry || wide) HeaderBar(state, viewModel, wide, onSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } }) },
             floatingActionButton = {
-                if (!wide && !onEntry) {
+                if (!wide && !onEntry && !navController.isOn<StrategyRoute>()) {
                     FloatingActionButton(onClick = openEntry, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(AppIcons.Add, contentDescription = "Новая запись") }
                 }
             },
@@ -537,9 +542,13 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
                                 )
                             }
                             composable<ChartsRoute> { ChartsScreen(state = state, wide = wide) }
+                            composable<StrategyRoute> {
+                                if (features.isOn(Feature.CAPITAL_STRATEGY)) StrategyScreen(state, wide)
+                            }
                             composable<CapitalRoute> {
                                 CapitalScreen(
                                     state = state,
+                                    onStrategy = if (features.isOn(Feature.CAPITAL_STRATEGY)) ({ navController.navigate(StrategyRoute) }) else null,
                                     onAddGoal = viewModel::addCapitalGoal,
                                     onUpdateGoal = viewModel::updateCapitalGoal,
                                     onDeleteGoal = viewModel::deleteCapitalGoal,
@@ -554,6 +563,7 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
                                     onBalanceCheck = { navController.navigate(BalanceCheckRoute) },
                                     onRates = { navController.navigate(RatesRoute) },
                                     onCharts = { navController.navigate(ChartsRoute) },
+                                    onStrategy = { navController.navigate(StrategyRoute) },
                                     onCapital = { navController.navigate(CapitalRoute) },
                                     onExchange = { navController.navigate(ExchangeRoute) },
                                     onDebts = { navController.navigate(DebtsRoute) },
@@ -598,7 +608,10 @@ private fun HomeContent(viewModel: HomeViewModel, state: HomeState) {
                                 MyTicketsScreen(repository = koinInject(), onNew = ticketLauncher::open, onBack = back)
                             }
                             composable<AdminRoute> {
-                                AdminScreen(access = koinInject(), myUserId = koinInject<AuthRepository>().currentUserId, onBack = back)
+                                AdminScreen(access = koinInject(), myUserId = koinInject<AuthRepository>().currentUserId, onBack = back) { feature, stage ->
+                                    featureAccess = featureAccess?.let { it.copy(stages = it.stages + (feature.key to stage)) }
+                                    featureReload++
+                                }
                             }
                             composable<CategoriesRoute> {
                                 CategoriesScreen(

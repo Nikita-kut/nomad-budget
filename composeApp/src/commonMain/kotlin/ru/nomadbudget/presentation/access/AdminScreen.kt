@@ -2,6 +2,7 @@ package ru.nomadbudget.presentation.access
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,6 +48,7 @@ import ru.nomadbudget.presentation.components.CenteredLazyColumn
 import ru.nomadbudget.presentation.components.ConfirmDialog
 import ru.nomadbudget.presentation.components.PrimaryButton
 import ru.nomadbudget.presentation.components.SectionTitle
+import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.more.SubScreenHeader
 import ru.nomadbudget.presentation.theme.AppTheme
 import kotlin.time.Clock
@@ -79,7 +81,12 @@ private sealed interface AdminConfirm {
 }
 
 @Composable
-fun AdminScreen(access: AccessRepository, myUserId: String?, onBack: (() -> Unit)?) {
+fun AdminScreen(
+    access: AccessRepository,
+    myUserId: String?,
+    onBack: (() -> Unit)?,
+    onStageChanged: (Feature, Stage) -> Unit = { _, _ -> },
+) {
     var invites by remember { mutableStateOf<List<InviteRow>>(emptyList()) }
     var accounts by remember { mutableStateOf<List<AccountRow>>(emptyList()) }
     var tickets by remember { mutableStateOf<List<Ticket>>(emptyList()) }
@@ -276,12 +283,11 @@ fun AdminScreen(access: AccessRepository, myUserId: String?, onBack: (() -> Unit
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Text(feature.title)
                             Text(feature.key + (feature.module?.let { " · модуль «${it.title}»" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row {
-                                Stage.entries.forEach { stage ->
-                                    val current = stages[feature.key] == stage.key
-                                    TextButton(onClick = { run { access.setStage(feature.key, stage.key) } }, enabled = !busy && !current) {
-                                        Text(if (current) "• ${stage.title}" else stage.title)
-                                    }
+                            StagePicker(stages[feature.key], busy) { stage ->
+                                run {
+                                    access.setStage(feature.key, stage.key)
+                                    stages = stages + (feature.key to stage.key)
+                                    onStageChanged(feature, stage)
                                 }
                             }
                         }
@@ -311,5 +317,20 @@ fun AdminScreen(access: AccessRepository, myUserId: String?, onBack: (() -> Unit
             run { access.setBlocked(current.account.id, true) }
         }
         null -> Unit
+    }
+}
+
+@Composable
+internal fun StagePicker(current: String?, busy: Boolean, select: (Stage) -> Unit) {
+    if (current == null) {
+        Text("Стадия недоступна", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Stage.entries.forEach { stage ->
+            SelectionChip(stage.title, current == stage.key, enabled = !busy) {
+                if (!busy && current != stage.key) select(stage)
+            }
+        }
     }
 }

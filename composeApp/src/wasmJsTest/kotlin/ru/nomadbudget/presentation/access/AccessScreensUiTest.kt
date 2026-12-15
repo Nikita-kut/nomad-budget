@@ -182,4 +182,14 @@ class AccessScreensUiTest {
         waitForIdle()
         assertEquals(listOf("reset:u2", "revoke:i1"), access.calls)
     }
+
+    @Test
+    fun stagePickerOnlySubmitsADifferentStage() = runComposeUiTest {
+        val selected = mutableListOf<String>()
+        setContent { AppTheme { StagePicker("owner", false) { selected.add(it.key) } } }
+        onNodeWithText("только владелец").performClick()
+        onNodeWithText("выключена").performClick()
+        waitForIdle()
+        assertEquals(listOf("off"), selected)
+    }
 }

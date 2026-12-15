@@ -10,6 +10,8 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 import ru.nomadbudget.core.TodayProvider
 import ru.nomadbudget.data.local.DraftsStore
+import ru.nomadbudget.data.local.StrategyStore
+import ru.nomadbudget.domain.repository.StrategyRepository
 import ru.nomadbudget.data.local.InMemoryStore
 import ru.nomadbudget.data.local.OfflineCache
 import ru.nomadbudget.data.local.UserScopedStore
@@ -78,6 +80,7 @@ val demoModule = module {
     single { OfflineCache(get()) } bind OfflineStatus::class
     single<UserSettingsRepository> { DemoUserSettingsRepository(get()) }
     single<BaseCurrencySource> { InMemoryBaseCurrency() }
+    single<StrategyRepository> { StrategyStore(get(), get<AuthRepository>()::currentUserId) }
     single<DraftRepository> {
         DraftsStore(get()).apply {
             add("кофе 300")
