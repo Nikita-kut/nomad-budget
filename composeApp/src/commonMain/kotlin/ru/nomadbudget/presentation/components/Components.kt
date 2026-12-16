@@ -81,7 +81,7 @@ fun InfoHint(title: String, text: String, modifier: Modifier = Modifier) {
     IconButton(onClick = { open = true }, modifier = modifier.size(INFO_HINT_SIZE)) {
         Icon(
             AppIcons.Info,
-            contentDescription = "Что это",
+            contentDescription = "Справка. $title",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp),
         )

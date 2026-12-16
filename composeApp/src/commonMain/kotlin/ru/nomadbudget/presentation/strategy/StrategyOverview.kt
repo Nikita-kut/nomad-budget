@@ -29,6 +29,7 @@ import ru.nomadbudget.presentation.charts.LegendEntry
 import ru.nomadbudget.presentation.charts.MultiLineChart
 import ru.nomadbudget.presentation.components.AmountCell
 import ru.nomadbudget.presentation.components.ChartPanel
+import ru.nomadbudget.presentation.components.SecondaryButton
 import ru.nomadbudget.presentation.components.SectionTitle
 import ru.nomadbudget.presentation.components.StatTile
 import ru.nomadbudget.presentation.components.TileRow
@@ -37,16 +38,24 @@ import ru.nomadbudget.presentation.format.DateFormat
 import ru.nomadbudget.presentation.format.MoneyFormat
 import ru.nomadbudget.presentation.theme.AppTheme
 
-internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: StrategyResult, wide: Boolean) {
+internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: StrategyResult, wide: Boolean, onInputs: (() -> Unit)? = null) {
     val base = snapshot.rates.base
     fun amount(value: Long) = MoneyFormat.format(Money(value, base))
     val rows = result.rows
+    if (onInputs != null && result.deficit == 0L) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Проверь, как меняются долги, резерв и капитал. Начни с доходов и расходов обычного месяца.")
+                SecondaryButton(onClick = onInputs) { Text("Открыть параметры прогноза") }
+            }
+        }
+    }
     item {
         val debts = snapshot.debts.filter { it.principalRemaining.minor != 0L }
         val funds = snapshot.funds.sumOf { it.balance }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionTitle("Фактические остатки")
+                SectionTitle("Остатки сегодня", info = "Сколько сейчас на счетах «На жизнь», в резерве и копилках. В строке «Долги» показан остаток основного долга по открытым кредитам.")
                 if (snapshot.cash == 0L && snapshot.reserve == 0L && funds == 0L && debts.isEmpty()) {
                     Text("Нет остатков и долгов", style = MaterialTheme.typography.bodySmall)
                 }
@@ -66,8 +75,8 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(
                 if (result.error == null) "Итог прогноза" else "Рассчитанная часть прогноза",
-                info = "Прогноз не меняет счета и план. Остаток сверх буфера можно распределить сразу. " +
-                    "Первый период считается с сегодняшнего дня. Кассовые разрывы внутри месяца не видны. " +
+                info = "Здесь показаны остатки на последнюю рассчитанную дату. Свободную сумму сверх неснижаемого остатка прогноз может распределить сразу. " +
+                    "Первый период считается с сегодняшнего дня. Прогноз сверяет доходы и траты по итогам цикла. Временная нехватка денег до дня поступления в расчёте не видна. " +
                     "Проценты начисляются помесячно, поэтому банковский график может отличаться.",
             )
             Text(
@@ -88,7 +97,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
             val finish = result.finish?.let { DateFormat.monthYear(rows[it - 1].period.start) }
             val tiles: List<@Composable (Modifier) -> Unit> = buildList {
                 add { m ->
-                    StatTile("Доступно", amount(end.liquid), "На жизнь, резерв и инвестиции без копилок", m.testTag(StrategyTags.RESULT), accent = true)
+                    StatTile("На жизнь, резерв и инвестиции", amount(end.liquid), "Сумма трёх остатков на дату прогноза", m.testTag(StrategyTags.RESULT), accent = true, info = "Сумма денег на жизнь, резерва и стоимости инвестиций. Копилки учитываются отдельно. Сколько прогноз оставляет на жизнь, видно ниже в составе капитала.")
                 }
                 add { m ->
                     StatTile("Обязательный платёж", if (end.nextPayment == 0L) "Нет" else amount(end.nextPayment),
@@ -96,17 +105,9 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
                 }
                 if (result.hasPriority) {
                     add { m ->
-                        val value = when {
-                            finish != null -> "Закрыты"
-                            end.selectedDebt == end.debt -> "Остались"
-                            else -> amount(end.selectedDebt)
-                        }
-                        val sub = when {
-                            finish != null -> "Месяц закрытия — $finish"
-                            end.selectedDebt == end.debt -> "На них приходится весь остаток долга"
-                            else -> "Остаток на указанную дату"
-                        }
-                        StatTile("Выбранные долги", value, sub, m,
+                        val value = if (finish != null) "Закрыты" else amount(end.selectedDebt)
+                        val sub = if (finish != null) "Месяц закрытия — $finish" else "Остаток кредитов с ролью «Приоритет»"
+                        StatTile("Приоритетные долги", value, sub, m,
                             valueColor = if (finish != null) AppTheme.colors.good else AppTheme.colors.bad)
                     }
                 }
@@ -135,14 +136,14 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
         val minimumReserve = rows.minOf { it.reserve }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionTitle("Из чего складывается капитал")
+                SectionTitle("Из чего складывается капитал", info = "Из денег на счетах, копилок, резерва и инвестиций вычитается остаток всех долгов. В расчёт входят только активы, указанные в приложении и сценарии.")
                 if (end.cash != 0L) Metric("На жизнь", amount(end.cash), balanceColor(end.cash))
                 if (end.reserve != 0L) Metric("Резерв", amount(end.reserve))
                 if (end.invested != 0L) Metric("Инвестиции с условной доходностью", amount(end.invested))
                 if (end.funds != 0L) Metric("Копилки", amount(end.funds))
                 if (end.debt != 0L) Metric("Минус долги", amount(-end.debt), AppTheme.colors.bad)
                 HorizontalDivider()
-                Metric("Учтённый чистый капитал", amount(end.net), balanceColor(end.net), total = true)
+                Metric("Чистый капитал", amount(end.net), balanceColor(end.net), total = true)
                 if (minimumReserve != end.reserve) Metric("Минимальный резерв за рассчитанные периоды", amount(minimumReserve))
                 rows.firstOrNull { it.phaseTwo }?.let {
                     Text("Переход к ипотеке и инвестициям · ${DateFormat.monthYear(it.period.start)}",
@@ -187,7 +188,7 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${DateFormat.dayMonth(start)} – ${DateFormat.dayMonthYear(row.period.lastDay)}",
+                Text(strategyPeriodDates(row.period, start),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(if (expanded) "Свернуть" else "Подробнее",
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -220,12 +221,12 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                     Triple("Расходы", row.expenses, colors.bad),
                     Triple("Изменение копилок", row.fundChange, null),
                     Triple("В инвестиции", row.investedChange, null),
-                    Triple("Результат инвестиций", row.earnings, changeColor(row.earnings)),
+                    Triple("Рост или падение инвестиций", row.earnings, changeColor(row.earnings)),
                     Triple("Выведено из инвестиций", row.payout, null),
                 ).filter { (_, value) -> value != 0L }
                 if (movements.isNotEmpty()) {
                     HorizontalDivider()
-                    SectionTitle("Движение денег")
+                    SectionTitle("Доходы, расходы и переводы")
                     movements.forEach { (label, value, color) -> Metric(label, amount(value), color) }
                 }
                 val payments = row.payments.filter { it.regular != 0L || it.early != 0L }
@@ -233,7 +234,7 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                     HorizontalDivider()
                     SectionTitle(snapshot.debts.first { it.id == payment.id }.name)
                     if (payment.interest != 0L) Metric("Проценты", amount(payment.interest), colors.bad)
-                    if (payment.regular != payment.interest) Metric("Тело по графику", amount(payment.regular - payment.interest))
+                    if (payment.regular != payment.interest) Metric("В погашение основного долга", amount(payment.regular - payment.interest))
                     if (payments.size > 1 && payment.early != 0L) Metric("Досрочно", amount(payment.early))
                     if (payment.remaining != 0L) {
                         Metric("Остаток долга", amount(payment.remaining), colors.bad)
@@ -250,7 +251,7 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                 Metric("Изменение резерва", if (row.reserveChange == 0L) "Без изменений" else change(row.reserveChange),
                     changeColor(row.reserveChange))
                 HorizontalDivider()
-                Metric("Учтённый чистый капитал", amount(row.net), balanceColor(row.net), total = true)
+                Metric("Чистый капитал", amount(row.net), balanceColor(row.net), total = true)
             }
         }
     }

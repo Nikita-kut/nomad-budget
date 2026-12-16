@@ -1,5 +1,6 @@
 package ru.nomadbudget.presentation.strategy
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasClickAction
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlinx.datetime.LocalDate
 import ru.nomadbudget.data.local.InMemoryStore
 import ru.nomadbudget.data.local.StrategyStore
@@ -24,6 +26,32 @@ import ru.nomadbudget.presentation.theme.AppTheme
 
 @OptIn(ExperimentalTestApi::class)
 class StrategyUiTest {
+    @Test
+    fun parametersExplainMinimumExpenses() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
+        setContent { AppTheme { StrategyInputs(snapshot, StrategySettings(), {}) } }
+        onNodeWithTag("strategy-info-Минимальные расходы").performClick()
+        onNodeWithText("Сколько нужно на обязательные повседневные траты при паузе дохода.").assertExists()
+        onNodeWithText("Понятно").performClick()
+        onNodeWithText("Сколько нужно на обязательные повседневные траты при паузе дохода.").assertDoesNotExist()
+    }
+
+    @Test
+    fun bonusPeriodsAreSelectableByBudgetDates() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
+        val selected = mutableStateOf(setOf(2))
+        setContent { AppTheme { StrategyMonths(snapshot, selected.value, 3) { selected.value = it } } }
+        onNodeWithText("Месяцы премии · 2 · 05.01 – 04.02.2027").performClick()
+        onNodeWithText("1 · 15.12 – 04.01.2027").performClick()
+        assertEquals(setOf(1, 2), selected.value)
+        onNodeWithText("2 · 05.01 – 04.02.2027").performClick()
+        assertEquals(setOf(1), selected.value)
+    }
+
     @Test
     fun calendarOpensFromOverview() = runComposeUiTest {
         val date = LocalDate(2026, 12, 5)
@@ -69,7 +97,7 @@ class StrategyUiTest {
         onAllNodesWithText("★ Проценты", substring = true).assertCountEquals(1)
         onAllNodesWithText("Платёж через 3 / 6 / 12 мес.", substring = true).assertCountEquals(1)
         onAllNodesWithText("нет выбранных долгов", substring = true).assertCountEquals(1)
-        onNodeWithText("Тот же прогноз · По ставке · Малый остаток").assertExists()
+        onNodeWithText("Тот же прогноз · Высокая ставка · Малый остаток").assertExists()
         onNodeWithText("Режимы резерва").performClick()
         onNodeWithText("Текущий вариант · Два этапа").assertExists()
     }
