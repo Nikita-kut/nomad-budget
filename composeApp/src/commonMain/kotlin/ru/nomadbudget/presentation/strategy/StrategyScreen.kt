@@ -95,8 +95,8 @@ internal fun StrategyEditor(
         CenteredLazyColumn {
             item {
                 Column(Modifier.testTag(StrategyTags.HEADER), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                    FlowRow(modifier = Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Column(if (wide) Modifier.weight(1f) else Modifier.fillMaxWidth()) {
                             Text("Стратегия", style = MaterialTheme.typography.titleLarge)
                             Text("Остатки на ${DateFormat.dayMonthYear(snapshot.today)} · ${snapshot.rates.base.code}", style = MaterialTheme.typography.bodySmall)
                         }

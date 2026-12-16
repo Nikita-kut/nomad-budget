@@ -1,17 +1,24 @@
 package ru.nomadbudget.presentation.strategy
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 import ru.nomadbudget.data.local.InMemoryStore
 import ru.nomadbudget.data.local.StrategyStore
@@ -26,6 +33,29 @@ import ru.nomadbudget.presentation.theme.AppTheme
 
 @OptIn(ExperimentalTestApi::class)
 class StrategyUiTest {
+    @Test
+    fun strategySettingFillsAvailableCardWidth() = runComposeUiTest {
+        val width = mutableStateOf(1000.dp)
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
+        setContent {
+            AppTheme {
+                Box(Modifier.requiredWidth(width.value).testTag("parameters-width")) {
+                    StrategyInputs(snapshot, StrategySettings(), {})
+                }
+            }
+        }
+        for (cardWidth in listOf(1000.dp, 380.dp)) {
+            runOnIdle { width.value = cardWidth }
+            val card = onNodeWithTag("parameters-width").fetchSemanticsNode().size.width
+            val field = onNode(hasText("Месяцев прогноза") and hasSetTextAction()).fetchSemanticsNode().size.width
+            val hint = onNodeWithTag("strategy-info-Месяцев прогноза").fetchSemanticsNode().size.width
+            val paddingAndGap = card - field - hint
+            assertTrue(paddingAndGap in 0..card / 6, "Width for $cardWidth: card=$card, field=$field, hint=$hint")
+        }
+    }
+
     @Test
     fun parametersExplainMinimumExpenses() = runComposeUiTest {
         val date = LocalDate(2026, 12, 15)

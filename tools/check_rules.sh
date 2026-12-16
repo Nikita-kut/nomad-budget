@@ -43,6 +43,11 @@ rule "Material filter chips: use SelectionChip for flat interaction states" '(^|
 rule "Info dialogs: use InfoHint or InfoDialog" 'Text\("Понятно"\)' '/components/Components\.kt'
 rule "Own copies of format helpers: use presentation/format" 'fun (majorText|shortMonth|periodLabel|thousands|monthYear)\(' '/presentation/format/'
 
+if grep -rnE --include='*.kt' 'Ui\.FormMaxWidth' "$SRC/presentation/strategy"; then
+    echo "✗ Strategy fields use the available card width"
+    fail=1
+fi
+
 if [ "$fail" -ne 0 ]; then
     echo
     echo "Rules are described in docs/UI_RULES.md, docs/DECISIONS.md and docs/ARCHITECTURE.md."

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -133,7 +132,7 @@ private fun CapitalCalculator(
                     val realTargetMonth = StrategyCapital.targetMonth(result, target, settings.inflationPercent)
                     CapitalNote("Цель с учётом инфляции · ${targetStatus(realTargetMonth)}")
                 }
-                Column(Modifier.widthIn(max = Ui.FormMaxWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StrategySetting("Инвестиции на сегодня", "Текущая стоимость портфеля, с которой начать прогноз. Возьми оценку из брокерского отчёта в базовой валюте. Если брокерский остаток уже входит в деньги «На жизнь» или в резерв, он уже учтён в капитале. Здесь укажи только стоимость портфеля вне этих остатков, чтобы деньги учитывались один раз.") {
                         StrategyAmount("Инвестиции на сегодня", settings.invested, currency) { change(settings.copy(invested = it.coerceAtLeast(0L))) }
                     }
@@ -189,7 +188,7 @@ private fun SensitivityCard(snapshot: StrategySnapshot, settings: StrategySettin
                     onValueChange = { rateInput = it },
                     label = { Text("Ставки через запятую, %") },
                     supportingText = { Text("До 8 ставок. Дробную часть отделяй точкой.") },
-                    modifier = Modifier.widthIn(max = Ui.FormMaxWidth).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
             }
@@ -311,7 +310,7 @@ private fun PercentField(label: String, value: Double, range: ClosedFloatingPoin
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
-        modifier = Modifier.widthIn(max = Ui.FormMaxWidth).fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
