@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -248,7 +247,7 @@ internal fun strategyPeriodDates(period: Period, start: LocalDate = period.start
 
 @Composable
 internal fun StrategySetting(title: String, help: String, content: @Composable () -> Unit) {
-    Row(Modifier.widthIn(max = Ui.FormMaxWidth), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f)) { content() }
         InfoHint(title, help, Modifier.testTag("strategy-info-$title"))
     }

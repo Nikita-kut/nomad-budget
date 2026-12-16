@@ -1,6 +1,11 @@
 package ru.nomadbudget.presentation.strategy
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasClickAction
@@ -10,8 +15,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 import ru.nomadbudget.data.local.InMemoryStore
 import ru.nomadbudget.data.local.StrategyStore
@@ -26,6 +33,28 @@ import ru.nomadbudget.presentation.theme.AppTheme
 
 @OptIn(ExperimentalTestApi::class)
 class StrategyUiTest {
+    @Test
+    fun strategySettingFillsAvailableCardWidth() = runComposeUiTest {
+        val width = mutableStateOf(1000.dp)
+        setContent {
+            AppTheme {
+                Box(Modifier.requiredWidth(width.value).testTag("setting-card")) {
+                    StrategySetting("Настройка", "Справка") {
+                        Box(Modifier.fillMaxWidth().testTag("setting-field"))
+                    }
+                }
+            }
+        }
+        for (cardWidth in listOf(1000.dp, 380.dp)) {
+            runOnIdle { width.value = cardWidth }
+            val card = onNodeWithTag("setting-card").fetchSemanticsNode().size.width
+            val field = onNodeWithTag("setting-field").fetchSemanticsNode().size.width
+            val hint = onNodeWithTag("strategy-info-Настройка").fetchSemanticsNode().size.width
+            val gap = card - field - hint
+            assertTrue(gap in 0..card / 25, "Width for $cardWidth: card=$card, field=$field, hint=$hint")
+        }
+    }
+
     @Test
     fun parametersExplainMinimumExpenses() = runComposeUiTest {
         val date = LocalDate(2026, 12, 15)
