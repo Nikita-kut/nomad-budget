@@ -86,7 +86,7 @@ internal fun StrategyComparison(
             SelectionChip("Режимы резерва", reserves) { reserves = true }
         }
         Text("Разницы в карточках показаны относительно текущего сценария. Можно выбрать, какой показатель важнее.", style = MaterialTheme.typography.bodySmall)
-        SectionTitle("Главная цель", info = "По какому показателю выбрать лучший вариант. «Платёж» — меньше обязательные платежи в конце прогноза. «Закрытие» — раньше погасить кредиты «В первую очередь». «Проценты» — меньше переплата банкам за весь срок. Например, если хочешь закрыть долги как можно скорее, выбери «Закрытие».")
+        SectionTitle("Главная цель", info = "По какому показателю выбрать лучший вариант. «Платёж» — меньше сумма обязательных платежей на контрольных точках через 3, 6 и 12 месяцев. «Закрытие» — раньше погасить кредиты «В первую очередь». «Проценты» — меньше переплата банкам за весь срок. Например, если хочешь закрыть долги как можно скорее, выбери «Закрытие».")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { StrategyGoal.entries.forEach { goal ->
             SelectionChip(goalLabel(goal), selected = settings.goal == goal, onClick = { change(settings.copy(goal = if (settings.goal == goal) null else goal)) })
         } }
@@ -136,7 +136,7 @@ internal fun StrategyComparison(
         ResultCard(wide, "Если доход не вырастет и появится срочная трата", stress, settings, currency, baseline,
             "Разовый расход в первом периоде · " + money(stressExpense, currency))
         SectionTitle("Подбор вариантов", info = "Подбор пересчитывает несколько сценариев и показывает результат по выбранной цели. Можно открыть предложенные параметры в редакторе и при желании сохранить черновик.")
-        Text("Начни с очереди досрочки. Если готов менять суммы или правила резерва, открой условия расширенного подбора.", style = MaterialTheme.typography.bodySmall)
+        Text("Начни с очереди досрочки. Если хочешь менять суммы или правила резерва, открой условия расширенного подбора.", style = MaterialTheme.typography.bodySmall)
         SecondaryButton(onClick = { searched = true; found = StrategySearch.search(snapshot, settings) }) { Text("Подобрать очередь") }
         SecondaryButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Скрыть условия" else "Условия расширенного подбора") }
         if (advanced) {
@@ -295,7 +295,7 @@ internal fun orderHint(order: DebtOrder) = when (order) {
     DebtOrder.SAFETY -> "Сначала гасим кредит, где обязательный платёж съедает самую большую долю оставшегося долга, — он закончится раньше и освободит деньги в бюджете."
     DebtOrder.RATE -> "Сначала гасим самый дорогой кредит по процентной ставке — обычно так меньше переплата за весь срок."
     DebtOrder.SMALLEST -> "Сначала гасим кредит с наименьшим остатком — быстро закрываем один долг и направляем его платёж на следующий."
-    DebtOrder.MANUAL -> "Порядок задаёшь сам кнопками «Выше» и «Ниже» в карточках кредитов."
+    DebtOrder.MANUAL -> "Задай порядок кнопками «Выше» и «Ниже» в карточках кредитов."
 }
 private fun goalLabel(goal: StrategyGoal) = when (goal) {
     StrategyGoal.PAYMENT -> "Платёж"
@@ -314,7 +314,7 @@ private fun rangeLabel(key: String) = when (key) {
 }
 private fun rangeHelp(key: String, currency: Currency) = when (key) {
     StrategySearch.EXPENSES -> "В каких пределах можно менять обычные расходы за цикл. Например, от 80 000 до 100 000 ${CurrencyWords.inCurrency(currency)}: подбор проверит обе границы и текущую сумму. Минимальные расходы для паузы дохода сохраняются."
-    StrategySearch.CONTRIBUTION -> "Сколько ты готов пополнять в резерв за цикл. Например, от 20 000 до 40 000 ${CurrencyWords.inCurrency(currency)} в месяц."
+    StrategySearch.CONTRIBUTION -> "Сколько можно пополнять в резерв за цикл. Например, от 20 000 до 40 000 ${CurrencyWords.inCurrency(currency)} в месяц."
     else -> "Какую долю каждой премии можно направить на досрочку. Например, от 25 % до 75 %: остальное пойдёт в резерв до его цели."
 }
 

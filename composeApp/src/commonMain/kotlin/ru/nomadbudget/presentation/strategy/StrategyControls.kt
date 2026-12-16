@@ -18,7 +18,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +93,7 @@ internal fun StrategyAmountOrMonths(
             val monthly = monthlyExpense.coerceAtLeast(0L)
             if (monthly > 0L) {
                 Text(
-                    "≈ ${MoneyFormat.format(Money(months.toLong() * monthly, currency))} · ${MoneyFormat.format(Money(monthly, currency))} в месяц (минимальные расходы и платежи по кредитам)",
+                    "≈ ${MoneyFormat.format(Money(months.toLong() * monthly, currency))} по текущим платежам · ${MoneyFormat.format(Money(monthly, currency))} в месяц (минимальные расходы и платежи по кредитам; после закрытия кредита база уменьшается)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -121,7 +120,11 @@ internal fun StrategyOptionalCard(
     content: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(checked) }
-    LaunchedEffect(checked) { if (checked) expanded = true }
+    var previousChecked by remember { mutableStateOf(checked) }
+    if (checked != previousChecked) {
+        previousChecked = checked
+        expanded = checked
+    }
     var confirmClear by remember { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {

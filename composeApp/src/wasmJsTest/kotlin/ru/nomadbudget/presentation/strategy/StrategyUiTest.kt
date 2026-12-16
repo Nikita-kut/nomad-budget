@@ -140,7 +140,7 @@ class StrategyUiTest {
         onAllNodesWithText("В месяцах").onLast().performScrollTo().performClick()
         assertEquals(6, settings.value.targetMonths)
         assertEquals(0L, settings.value.target)
-        val equivalent = "≈ ${MoneyFormat.format(Money(24000, Currency.RUB))} · ${MoneyFormat.format(Money(4000, Currency.RUB))} в месяц"
+        val equivalent = "≈ ${MoneyFormat.format(Money(24000, Currency.RUB))} по текущим платежам · ${MoneyFormat.format(Money(4000, Currency.RUB))} в месяц"
         onNodeWithText(equivalent, substring = true).assertExists()
 
         onAllNodesWithText("Суммой").onLast().performScrollTo().performClick()

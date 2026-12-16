@@ -83,7 +83,7 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
     Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Доходы, расходы и срок прогноза", info = "Базовый месяц для прогноза. Исходные суммы берутся из «Плана» текущего периода и повторяются в следующих циклах. Например, доход 150 000 ${CurrencyWords.inCurrency(currency)} и расходы 90 000 ${CurrencyWords.inCurrency(currency)} означают, что каждый месяц после обязательных платежей остаётся 60 000 ${CurrencyWords.inCurrency(currency)} на резерв и досрочку. Правки касаются только сценария.")
+                SectionTitle("Доходы, расходы и срок прогноза", info = "Базовый месяц для прогноза. Исходные суммы берутся из «Плана» текущего периода и повторяются в следующих циклах. Например, доход 150 000 ${CurrencyWords.inCurrency(currency)} и расходы 90 000 ${CurrencyWords.inCurrency(currency)} означают, что каждый месяц после расходов остаётся 60 000 ${CurrencyWords.inCurrency(currency)} до платежей по кредитам и взносов. Правки касаются только сценария.")
                 StrategySetting("Месяцев прогноза", "На сколько бюджетных циклов считать вперёд. Например, 12 месяцев — год вперёд. Первый период идёт с сегодняшнего дня до конца текущего цикла.") {
                     StrategyMonthCount("Месяцев прогноза", settings.months, 1..120, change = { change(settings.copy(months = it)) })
                 }
@@ -117,7 +117,7 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
             title = "Изменения дохода",
             info = "Необязательный блок для ожидаемого повышения зарплаты или премии. Например, повышение на 20 000 ${CurrencyWords.inCurrency(currency)} со следующего периода увеличит доход со 150 000 до 170 000 ${CurrencyWords.inCurrency(currency)} в месяц. Пока блок выключен, доход остаётся базовым.",
             checked = settings.raise > 0 || settings.bonus > 0,
-            onClear = { change(settings.copy(raise = 0, bonus = 0)) },
+            onClear = { change(settings.copy(raise = 0, bonus = 0, bonusMonths = emptySet())) },
             summary = "Доход повторяется каждый месяц без изменений. Включи, если ждёшь повышение или премию.",
         ) {
             StrategyPair(
@@ -165,7 +165,7 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
                 StrategyPair(
                     first = minimumReserveField,
                     second = {
-                        StrategySetting("Цель резерва", "До какой суммы пополнять резерв. Например, 6 месяцев расходов — запас на полгода жизни без дохода. Если цель меньше минимума, прогноз считает целью минимум.") {
+                        StrategySetting("Цель резерва", "До какой суммы пополнять резерв. Например, 6 месяцев расходов — запас на полгода жизни без дохода. В режиме «Два этапа», если цель меньше минимума, прогноз считает целью минимум.") {
                             StrategyAmountOrMonths(
                                 label = "Цель резерва",
                                 amount = settings.target,

@@ -34,9 +34,9 @@ fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change
     val ordered = if (settings.order == DebtOrder.MANUAL) debts.sortedWith(compareBy<Debt> { settings.loans[it.id]?.rank ?: Int.MAX_VALUE }.thenBy { it.name }) else debts
     val priorityDebts = ordered.filter { (settings.loans[it.id]?.role ?: DebtRole.PRIORITY) == DebtRole.PRIORITY }
     val previewOrder = when (settings.order) {
-        DebtOrder.SAFETY -> priorityDebts.sortedByDescending { it.monthlyPayment.minor.toDouble() / it.principalRemaining.minor.coerceAtLeast(1L) }
-        DebtOrder.RATE -> priorityDebts.sortedByDescending { it.ratePercent ?: 0.0 }
-        DebtOrder.SMALLEST -> priorityDebts.sortedBy { it.principalRemaining.minor }
+        DebtOrder.SAFETY -> priorityDebts.sortedWith(compareByDescending<Debt> { it.monthlyPayment.minor.toDouble() / it.principalRemaining.minor.coerceAtLeast(1L) }.thenBy { it.id })
+        DebtOrder.RATE -> priorityDebts.sortedWith(compareByDescending<Debt> { it.ratePercent ?: 0.0 }.thenBy { it.id })
+        DebtOrder.SMALLEST -> priorityDebts.sortedWith(compareBy<Debt> { it.principalRemaining.minor }.thenBy { it.id })
         DebtOrder.MANUAL -> priorityDebts
     }
     fun update(id: String, loan: StrategyLoan) = change(settings.copy(loans = settings.loans + (id to loan)))
@@ -58,7 +58,7 @@ fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change
                 }
                 Text(orderHint(settings.order), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (previewOrder.size > 1) {
-                    Text("Очередь: ${previewOrder.joinToString(" → ") { it.name }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Начальная очередь по текущим платежам: ${previewOrder.joinToString(" → ") { it.name }}", style = MaterialTheme.typography.bodySmall)
                 } else if (priorityDebts.size == 1) {
                     Text("Свободные деньги пойдут на досрочку «${priorityDebts.single().name}».", style = MaterialTheme.typography.bodySmall)
                 }

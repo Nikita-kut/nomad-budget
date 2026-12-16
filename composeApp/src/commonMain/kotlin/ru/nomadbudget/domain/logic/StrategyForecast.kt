@@ -213,9 +213,10 @@ object StrategyForecast {
     private fun floorFor(settings: StrategySettings, essential: Long, nextPayment: Long): Long =
         settings.floorMonths?.let { it.toLong() * (essential + nextPayment) } ?: settings.floor
 
-    private fun targetFor(settings: StrategySettings, essential: Long, nextPayment: Long): Long =
-        maxOf(floorFor(settings, essential, nextPayment),
-            settings.targetMonths?.let { it.toLong() * (essential + nextPayment) } ?: settings.target)
+    private fun targetFor(settings: StrategySettings, essential: Long, nextPayment: Long): Long {
+        val target = settings.targetMonths?.let { it.toLong() * (essential + nextPayment) } ?: settings.target
+        return if (settings.reserveRule == ReserveRule.TWO_STEPS) maxOf(floorFor(settings, essential, nextPayment), target) else target
+    }
 
     private fun applyEarly(state: LoanState, amount: Long, reducePayment: Boolean, payments: MutableMap<LoanState, StrategyPayment>) {
         val before = state.debt.copy(

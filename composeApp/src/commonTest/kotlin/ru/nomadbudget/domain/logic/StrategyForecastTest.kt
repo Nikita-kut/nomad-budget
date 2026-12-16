@@ -120,6 +120,18 @@ class StrategyForecastTest {
     }
 
     @Test
+    fun minimumReserveDoesNotClampTargetOutsideTwoSteps() {
+        val input = snapshot(cash = 100, debts = listOf(debt("a", 20, 10)))
+        for (rule in listOf(ReserveRule.FIRST, ReserveRule.PARALLEL)) {
+            val settings = StrategySettings(months = 1, reserveRule = rule, contribution = 100, floor = 80, target = 50)
+            assertEquals(50L, StrategyForecast.calculate(input, settings).rows.single().reserve)
+        }
+        val twoSteps = StrategyForecast.calculate(input,
+            StrategySettings(months = 1, reserveRule = ReserveRule.TWO_STEPS, contribution = 100, floor = 80, target = 50)).rows.single()
+        assertEquals(80L, twoSteps.reserve)
+    }
+
+    @Test
     fun mortgageStartsAfterPriorityAndInvestmentPayoutStaysInCash() {
         val input = snapshot(cash = 100, debts = listOf(debt("a", 20, 10), debt("m", 50, 10)))
         val row = StrategyForecast.calculate(input, StrategySettings(months = 1, mortgagePercent = 50,
