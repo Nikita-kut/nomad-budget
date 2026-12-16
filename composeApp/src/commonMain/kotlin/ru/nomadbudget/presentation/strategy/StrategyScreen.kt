@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import org.koin.compose.koinInject
@@ -29,6 +31,7 @@ import ru.nomadbudget.domain.logic.StrategyForecast
 import ru.nomadbudget.domain.logic.StrategySettings
 import ru.nomadbudget.domain.logic.StrategySnapshot
 import ru.nomadbudget.domain.model.Money
+import ru.nomadbudget.domain.model.Period
 import ru.nomadbudget.domain.repository.AuthRepository
 import ru.nomadbudget.domain.repository.StrategyDraft
 import ru.nomadbudget.domain.repository.StrategyRepository
@@ -36,6 +39,7 @@ import ru.nomadbudget.presentation.components.CenteredLazyColumn
 import ru.nomadbudget.presentation.components.DeleteIconButton
 import ru.nomadbudget.presentation.components.PrimaryButton
 import ru.nomadbudget.presentation.components.SecondaryButton
+import ru.nomadbudget.presentation.components.SectionTitle
 import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.components.Ui
 import ru.nomadbudget.presentation.format.DateFormat
@@ -94,10 +98,10 @@ internal fun StrategyEditor(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Стратегия", style = MaterialTheme.typography.titleLarge)
-                            Text("По данным на ${DateFormat.dayMonthYear(snapshot.today)} · ${snapshot.rates.base.code}", style = MaterialTheme.typography.bodySmall)
+                            Text("Остатки на ${DateFormat.dayMonthYear(snapshot.today)} · ${snapshot.rates.base.code}", style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { manage = !manage }) { Text("Черновики") }
-                        TextButton(onClick = { previous = name to settings; settings = defaults; name = "" }) { Text("Сбросить") }
+                        TextButton(onClick = { manage = !manage }) { Text(if (manage) "Скрыть черновики" else "Черновики") }
+                        TextButton(onClick = { previous = name to settings; settings = defaults; name = "" }) { Text("Сбросить сценарий") }
                     }
                     if (manage) Drafts(snapshot, settings, owner, repository, saved, { saved = it }, name, { name = it }) {
                         previous = name to settings
@@ -114,14 +118,25 @@ internal fun StrategyEditor(
                         }
                     }
                     snapshot.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    result.error?.let {
-                        val gap = if (result.deficit > 0) " · не хватает ${MoneyFormat.format(Money(result.deficit, snapshot.rates.base))}" else ""
-                        Text("Прогноз остановлен · период ${result.rows.size + 1} · $it$gap", Modifier.testTag(StrategyTags.ERROR), color = MaterialTheme.colorScheme.error)
+                    result.error?.let { error ->
+                        if (result.deficit > 0) {
+                            val start = result.rows.lastOrNull()?.period?.endExclusive
+                            val stopped = start?.let { Period(it, it.plus(1, DateTimeUnit.MONTH)) } ?: snapshot.period
+                            val dates = strategyPeriodDates(stopped, start ?: snapshot.today)
+                            val gap = MoneyFormat.format(Money(result.deficit, snapshot.rates.base))
+                            Text("Прогноз остановился. На расходы и обязательные платежи за $dates не хватает $gap.",
+                                Modifier.testTag(StrategyTags.ERROR), color = MaterialTheme.colorScheme.error)
+                            if (page != Page.INPUTS) {
+                                TextButton(onClick = { page = Page.INPUTS }) { Text("Проверить доходы и расходы") }
+                            }
+                        } else {
+                            Text("Прогноз остановился. $error", Modifier.testTag(StrategyTags.ERROR), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
             when (page) {
-                Page.OVERVIEW -> strategyOverview(snapshot, result, wide)
+                Page.OVERVIEW -> strategyOverview(snapshot, result, wide, onInputs = { page = Page.INPUTS })
                 Page.INPUTS -> item { StrategyInputs(snapshot, settings, change) }
                 Page.DEBTS -> item { StrategyDebts(snapshot, settings, change) }
                 Page.CAPITAL -> item { StrategyCapitalPanel(snapshot, settings, change) }
@@ -132,7 +147,18 @@ internal fun StrategyEditor(
                         settings = it
                     }
                 }
-                Page.CALENDAR -> itemsIndexed(result.rows) { i, row -> StrategyMonthCard(snapshot, i, row, settings.order) }
+                Page.CALENDAR -> {
+                    item {
+                        SectionTitle("Прогноз по бюджетным периодам",
+                            info = "Открой период, чтобы посмотреть доходы, расходы, распределение денег и остатки. В первом периоде показано только то, что предстоит с сегодняшнего дня. Прогноз считает суммы за весь цикл. Точные даты отдельных платежей смотри в «Кредитах».")
+                        if (result.rows.isEmpty()) {
+                            Text("Расчёт остановился до конца первого периода.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Открой период, чтобы увидеть движение денег и платежи по каждому кредиту.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    itemsIndexed(result.rows) { i, row -> StrategyMonthCard(snapshot, i, row, settings.order) }
+                }
             }
         }
     }
@@ -157,7 +183,7 @@ private fun Drafts(
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("На этом устройстве сохраняются только параметры. При открытии они применятся к текущим остаткам. События отсчитываются от начала нового прогноза.")
+            Text("Черновик хранит параметры на этом устройстве. Когда откроешь его снова, прогноз начнётся с текущих остатков. Повышение, премии и другие события отсчитываются от нового первого периода.")
             OutlinedTextField(name, { rename(it.take(64)) }, singleLine = true, label = { Text("Название сценария") })
             PrimaryButton(onClick = {
                 update {

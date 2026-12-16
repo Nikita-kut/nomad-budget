@@ -53,12 +53,13 @@ fun StrategyCapitalPanel(snapshot: StrategySnapshot, settings: StrategySettings,
     var comparisonDetails by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
-        Text("Капитал после дорогих долгов", style = MaterialTheme.typography.titleLarge)
+        Text("Капитал после приоритетных долгов", style = MaterialTheme.typography.titleLarge)
+        CapitalNote("Сравни, что даст больше капитала к концу прогноза: ипотечная досрочка, инвестиции или распределение между ними.")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapitalHeading(
                     "Чистый капитал в конце прогноза",
-                    "Деньги на жизнь, резерв, инвестиции и копилки за вычетом долгов. Стоимость имущества не учитывается. После достижения резерва свободные деньги идут в инвестиции или на досрочное погашение ипотеки.",
+                    "Деньги на жизнь, резерв, инвестиции и копилки за вычетом долгов. Прогноз учитывает финансовые активы. Свободные деньги идут в инвестиции или на ипотеку после закрытия приоритетных долгов и достижения цели резерва.",
                 )
                 if (!hasMortgage) {
                     CapitalNote("Чтобы сравнить варианты, назначь ипотеку в разделе «Долги».")
@@ -72,8 +73,10 @@ fun StrategyCapitalPanel(snapshot: StrategySnapshot, settings: StrategySettings,
                     }
                 }
                 if (comparisonDetails && hasMortgage) {
-                    PercentField("Доля на ипотеку в гибриде, %", settings.mortgagePercent.toDouble(), 0.0..100.0) {
-                        change(settings.copy(mortgagePercent = it.toInt()))
+                    StrategySetting("Доля свободных денег на ипотеку", "В варианте «Ипотека и инвестиции» эта доля свободных денег идёт на досрочку ипотеки, остальное — в инвестиции.") {
+                        PercentField("Доля свободных денег на ипотеку, %", settings.mortgagePercent.toDouble(), 0.0..100.0) {
+                            change(settings.copy(mortgagePercent = it.toInt()))
+                        }
                     }
                     val breakEven = remember(snapshot, settings) { StrategyCapital.breakEvenReturn(snapshot, settings) }
                     CapitalNote(breakEven?.let { "При доходности около ${percent(it)} инвестиции и досрочное погашение дают одинаковый чистый капитал." }
@@ -110,7 +113,7 @@ private fun CapitalCalculator(
         Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CapitalHeading(
                 "Выплаты из инвестиций",
-                "Оценка для заданной доли на ипотеку. Полная доходность и ставка выплат задаются отдельно. Если выводить выплаты, стоимость портфеля уменьшается.",
+                "Показывает возможную ежемесячную выплату из портфеля. Сумма зависит от размера портфеля и ставки выплат. В деталях можно указать, как растёт портфель, сколько из него выводить и на какой доход ориентироваться.",
             )
             Metric("Выплата в месяц в конце прогноза", amount(payout, currency), emphasized = true)
             Metric("Капитал для цели", amount(target, currency))
@@ -131,14 +134,26 @@ private fun CapitalCalculator(
                     CapitalNote("Цель с учётом инфляции · ${targetStatus(realTargetMonth)}")
                 }
                 Column(Modifier.widthIn(max = Ui.FormMaxWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StrategyAmount("Начальный инвестиционный капитал", settings.invested, currency) { change(settings.copy(invested = it.coerceAtLeast(0L))) }
-                    PercentField("Годовая полная доходность, %", settings.returnPercent, -100.0..100.0) { change(settings.copy(returnPercent = it)) }
-                    PercentField("Годовая ставка выплат, %", settings.payoutPercent, 0.0..100.0) { change(settings.copy(payoutPercent = it)) }
-                    PercentField("Инфляция в год, %", settings.inflationPercent, -99.0..100.0) { change(settings.copy(inflationPercent = it)) }
-                    StrategyAmount("Цель выплаты в месяц", settings.monthlyGoal, currency) { change(settings.copy(monthlyGoal = it.coerceAtLeast(0L))) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ui.Gap)) {
-                        Text("Выводить выплаты", modifier = Modifier.weight(1f))
-                        Switch(checked = settings.withdraw, onCheckedChange = { change(settings.copy(withdraw = it)) })
+                    StrategySetting("Инвестиции на сегодня", "Текущая стоимость портфеля, с которой начать прогноз. Возьми оценку из брокерского отчёта в базовой валюте. Если брокерский остаток уже входит в деньги «На жизнь» или в резерв, он уже учтён в капитале. Здесь укажи только стоимость портфеля вне этих остатков, чтобы деньги учитывались один раз.") {
+                        StrategyAmount("Инвестиции на сегодня", settings.invested, currency) { change(settings.copy(invested = it.coerceAtLeast(0L))) }
+                    }
+                    StrategySetting("Годовая доходность портфеля", "На сколько процентов в год, по твоему предположению, меняется стоимость портфеля с учётом дохода от него. Исходная ставка берётся из настроек приложения. Это допущение для сравнения. Ниже можно посмотреть несколько разных ставок.") {
+                        PercentField("Годовая доходность портфеля, %", settings.returnPercent, -100.0..100.0) { change(settings.copy(returnPercent = it)) }
+                    }
+                    StrategySetting("Годовая ставка выплат", "Какую долю стоимости портфеля считать годовой выплатой. Прогноз делит эту ставку на 12 для оценки выплаты за месяц.") {
+                        PercentField("Годовая ставка выплат, %", settings.payoutPercent, 0.0..100.0) { change(settings.copy(payoutPercent = it)) }
+                    }
+                    StrategySetting("Инфляция в год", "Ожидаемый рост цен за год. Используется, чтобы показывать будущие выплаты в сегодняшних деньгах.") {
+                        PercentField("Инфляция в год, %", settings.inflationPercent, -99.0..100.0) { change(settings.copy(inflationPercent = it)) }
+                    }
+                    StrategySetting("Желаемая выплата в месяц", "Какую сумму хочешь получать из инвестиций за месяц. Прогноз покажет необходимый для этой цели капитал при заданной ставке выплат.") {
+                        StrategyAmount("Желаемая выплата в месяц", settings.monthlyGoal, currency) { change(settings.copy(monthlyGoal = it.coerceAtLeast(0L))) }
+                    }
+                    StrategySetting("Выводить выплаты", "Снимать рассчитанную выплату из портфеля в каждом периоде. Она уменьшает портфель и поступает на расходы в том же периоде. Остаток выплаты сохраняется на счёте «На жизнь».") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ui.Gap)) {
+                            Text("Выводить выплаты", modifier = Modifier.weight(1f))
+                            Switch(checked = settings.withdraw, onCheckedChange = { change(settings.copy(withdraw = it)) })
+                        }
                     }
                 }
             }
@@ -162,7 +177,7 @@ private fun SensitivityCard(snapshot: StrategySnapshot, settings: StrategySettin
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CapitalHeading(
-                "Чувствительность к доходности",
+                "Если доходность окажется другой",
                 "Чистый капитал в конце прогноза при разных предположениях о годовой доходности. Остальные параметры одинаковы.",
             )
             TextButton(onClick = { expanded = !expanded }) {
@@ -233,7 +248,7 @@ private fun OutcomeList(
 
 @Composable
 private fun ComparisonDetails(outcome: CapitalOutcome, currency: Currency, hasMortgage: Boolean) {
-    Metric("Доступный капитал", amount(outcome.liquid, currency))
+    Metric("На жизнь, резерв и инвестиции", amount(outcome.liquid, currency))
     if (hasMortgage) {
         Metric("Остаток ипотеки", amount(outcome.mortgageDebt, currency))
         val paidOff = outcome.mortgageFinish?.let { "погашена в месяце $it" }
@@ -246,7 +261,7 @@ private fun ComparisonDetails(outcome: CapitalOutcome, currency: Currency, hasMo
         outcome.investmentResult < 0L -> AppTheme.colors.bad
         else -> Color.Unspecified
     }
-    Metric("Результат инвестиций", MoneyFormat.formatSigned(Money(outcome.investmentResult, currency)), color = investmentColor)
+    Metric("Рост или падение инвестиций", MoneyFormat.formatSigned(Money(outcome.investmentResult, currency)), color = investmentColor)
     Metric("Следующий платёж", amount(outcome.nextPayment, currency))
 }
 

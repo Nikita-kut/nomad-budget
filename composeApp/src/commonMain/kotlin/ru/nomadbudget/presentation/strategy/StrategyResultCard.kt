@@ -69,14 +69,14 @@ private fun measures(result: StrategyResult, reference: StrategyResult?, currenc
     }
     add(Measure("Закрытие", when {
         !result.hasPriority -> "нет выбранных долгов"
-        finish == null -> "за горизонтом"
+        finish == null -> "не закрыты за срок прогноза"
         else -> "$finish-й месяц"
     }, timing, if (timing == null || !compareFinish) null else finish != null && (prior == null || finish < prior), StrategyGoal.FINISH))
     amount("Проценты", result.interest, reference?.interest, true, StrategyGoal.INTEREST)
     amount("Минимум резерва", result.rows.minOf { it.reserve }, reference?.rows?.minOf { it.reserve })
-    amount("Минимум ликвидности", result.rows.minOf { it.liquid }, reference?.rows?.minOf { it.liquid })
+    amount("Наименьшая сумма на жизнь, в резерве и инвестициях", result.rows.minOf { it.liquid }, reference?.rows?.minOf { it.liquid })
     amount("Долг в конце", end.debt, base?.debt, true)
-    amount("Ликвидность в конце", end.liquid, base?.liquid)
+    amount("На жизнь, резерв и инвестиции в конце", end.liquid, base?.liquid)
     amount("Чистый капитал", end.net, base?.net, false)
 }
 
@@ -113,7 +113,7 @@ internal fun ResultCard(
                     Row(Modifier.fillMaxWidth()) {
                         Text("Показатель", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                         HeaderCell("Значение", width = null)
-                        HeaderCell("К текущему", width = null)
+                        HeaderCell("Разница с текущим", width = null)
                     }
                 }
                 visible.sortedByDescending { settings.goal != null && it.goal == settings.goal }.forEach { metric ->

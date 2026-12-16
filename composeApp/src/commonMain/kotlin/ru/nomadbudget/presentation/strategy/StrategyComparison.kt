@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import ru.nomadbudget.presentation.components.PrimaryButton
 import androidx.compose.material3.Card
+import ru.nomadbudget.presentation.components.SectionTitle
 import ru.nomadbudget.presentation.components.SelectionChip
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
@@ -81,18 +82,19 @@ internal fun StrategyComparison(
     var found by remember(snapshot, settings) { mutableStateOf<StrategySearch.Choice?>(null) }
     var searched by remember(snapshot, settings) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        SectionTitle("Что сравнить", info = "«Очереди долгов» меняют порядок досрочных платежей. «Режимы резерва» меняют порядок пополнения запаса. Остальные параметры остаются такими, как в текущем сценарии. Черновик можно добавить отдельным вариантом.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SelectionChip("Очереди долгов", !reserves) { reserves = false }
             SelectionChip("Режимы резерва", reserves) { reserves = true }
         }
-        Text("У других вариантов показаны отличия от текущего. Без выбранной цели три показателя равноправны.", style = MaterialTheme.typography.bodySmall)
-        Text("Главная цель", style = MaterialTheme.typography.titleMedium)
+        Text("Разницы в карточках показаны относительно текущего сценария. Можно выбрать, какой показатель важнее.", style = MaterialTheme.typography.bodySmall)
+        SectionTitle("Главная цель", info = "«Платёж» — получить меньшую сумму обязательных платежей на контрольных точках прогноза. «Закрытие» — раньше погасить кредиты с ролью «Приоритет». «Проценты» — меньше заплатить банкам за весь прогноз. Выбранная цель выделяет лучший вариант среди рассчитанных, когда есть различие.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { StrategyGoal.entries.forEach { goal ->
             SelectionChip(goalLabel(goal), selected = settings.goal == goal, onClick = { change(settings.copy(goal = if (settings.goal == goal) null else goal)) })
         } }
         if (saved.isFailure) Text("Черновики недоступны", color = MaterialTheme.colorScheme.error)
         if (drafts.isNotEmpty()) {
-            Text("Сравнить черновик за ${settings.months} мес. по текущим остаткам")
+            SectionTitle("Добавить черновик", info = "Черновик считается заново с сегодняшних остатков и на тот же срок, что текущий сценарий. Так разница показывает эффект параметров.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 drafts.forEach { item ->
                     if (item.compatibleWith(snapshot)) {
@@ -132,29 +134,35 @@ internal fun StrategyComparison(
                 option.note, !option.otherRoles, best = winner === option)
         }
         ComparisonChart(ordered, baseline, currency, settings.goal)
-        Text("Проверка бюджета", style = MaterialTheme.typography.titleMedium)
-        ResultCard(wide, "Стресс без повышения и премии", stress, settings, currency, baseline,
+        SectionTitle("Проверка бюджета", info = "Отдельный прогноз без премии и повышения. В первом периоде появляется дополнительный расход. Берётся сумма обычных месячных расходов или заданная разовая трата, если она больше.")
+        ResultCard(wide, "Если доход не вырастет и появится срочная трата", stress, settings, currency, baseline,
             "Разовый расход в первом периоде · " + money(stressExpense, currency))
-        Text("Подбор", style = MaterialTheme.typography.titleMedium)
-        Text("Обычный подбор меняет только очередь. Расширенный проверяет разрешённые границы и текущее значение или середину диапазона.", style = MaterialTheme.typography.bodySmall)
-        SecondaryButton(onClick = { searched = true; found = StrategySearch.search(snapshot, settings) }) { Text("Подобрать") }
+        SectionTitle("Подбор вариантов", info = "Подбор пересчитывает несколько сценариев и показывает результат по выбранной цели. Можно открыть предложенные параметры в редакторе и при желании сохранить черновик.")
+        Text("Начни с очереди досрочки. Если готов менять суммы или правила резерва, открой условия расширенного подбора.", style = MaterialTheme.typography.bodySmall)
+        SecondaryButton(onClick = { searched = true; found = StrategySearch.search(snapshot, settings) }) { Text("Подобрать очередь") }
         SecondaryButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Скрыть условия" else "Условия расширенного подбора") }
         if (advanced) {
-            Text("Без профиля меняются только заданные вручную диапазоны. Ручные границы важнее профиля. Замок сохраняет текущее значение.", style = MaterialTheme.typography.bodySmall)
-            FlexProfile.entries.forEach { profile ->
-                SelectionChip(profileLabel(profile), selected = settings.profile == profile, onClick = { change(settings.copy(profile = profile.takeUnless { it == settings.profile })) })
+            SectionTitle("Что можно менять", info = "Укажи, в каких пределах допустимо менять расходы, взнос или долю премии. Можно взять готовые границы из профиля и уточнить их вручную. Переключатель «Фиксировать» оставляет текущее значение. Подбор проверяет границы и текущее значение внутри них или середину диапазона.")
+            Text("Укажи допустимые границы или выбери профиль. Затем запусти расширенный подбор.", style = MaterialTheme.typography.bodySmall)
+            SectionTitle("Готовые границы", info = "Проценты считаются от текущих расходов, взноса в резерв и доли премии на досрочку. «Комфортный» сохраняет взнос и разрешает уменьшить расходы до 95 % от текущих. «Умеренный» — расходы до 85 %, взнос до 75 %. «Агрессивный» — расходы до 70 %, взнос до 50 %. Нижняя граница доли премии соответственно текущая доля, половина текущей доли или ноль. Верхняя — 100 %. Ручные границы имеют приоритет.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlexProfile.entries.forEach { profile ->
+                    SelectionChip(profileLabel(profile), selected = settings.profile == profile, onClick = { change(settings.copy(profile = profile.takeUnless { it == settings.profile })) })
+                }
             }
             keys.forEach { key ->
                 val range = settings.ranges[key] ?: StrategySearch.range(settings, snapshot, key)
                 val locked = key in settings.locks
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(rangeLabel(key), modifier = Modifier.weight(1f))
-                            Text("Замок")
-                            Switch(checked = locked, onCheckedChange = { enabled ->
-                                change(settings.copy(locks = if (enabled) settings.locks + key else settings.locks - key))
-                            })
+                        StrategySetting(rangeLabel(key), rangeHelp(key)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(rangeLabel(key), modifier = Modifier.weight(1f))
+                                Text("Фиксировать")
+                                Switch(checked = locked, onCheckedChange = { enabled ->
+                                    change(settings.copy(locks = if (enabled) settings.locks + key else settings.locks - key))
+                                })
+                            }
                         }
                         if (!locked) {
                             if (range.min > range.max) Text("Нижняя граница больше верхней", color = MaterialTheme.colorScheme.error)
@@ -165,38 +173,42 @@ internal fun StrategyComparison(
                                 PercentRangeField("От, %", range.min.toInt()) { changeRange(settings, key, it.toLong(), range.max, change) }
                                 PercentRangeField("До, %", range.max.toInt()) { changeRange(settings, key, range.min, it.toLong(), change) }
                             } else {
-                                StrategyAmount("От", range.min, currency) { changeRange(settings, key, it, range.max, change) }
-                                StrategyAmount("До", range.max, currency) { changeRange(settings, key, range.min, it, change) }
+                                StrategyAmount("Минимум", range.min, currency) { changeRange(settings, key, it, range.max, change) }
+                                StrategyAmount("Максимум", range.max, currency) { changeRange(settings, key, range.min, it, change) }
                             }
                         }
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Закрепить очередь долгов", modifier = Modifier.weight(1f))
-                Switch(checked = StrategySearch.ORDER in settings.locks, onCheckedChange = { enabled ->
-                    change(settings.copy(locks = if (enabled) settings.locks + StrategySearch.ORDER else settings.locks - StrategySearch.ORDER))
-                })
+            StrategySetting("Закрепить очередь долгов", "Сохранить порядок досрочки из вкладки «Долги» при подборе. При выключении подбор проверит разные очереди.") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Закрепить очередь долгов", modifier = Modifier.weight(1f))
+                    Switch(checked = StrategySearch.ORDER in settings.locks, onCheckedChange = { enabled ->
+                        change(settings.copy(locks = if (enabled) settings.locks + StrategySearch.ORDER else settings.locks - StrategySearch.ORDER))
+                    })
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Разрешить смену режима резерва", Modifier.weight(1f))
-                Switch(checked = settings.compareReserveRules, onCheckedChange = { change(settings.copy(compareReserveRules = it)) })
+            StrategySetting("Разрешить смену режима резерва", "Разрешить расширенному подбору попробовать все три порядка пополнения резерва. Минимум и цель сохраняются, месячный взнос меняется только в разрешённых границах.") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Разрешить смену режима резерва", Modifier.weight(1f))
+                    Switch(checked = settings.compareReserveRules, onCheckedChange = { change(settings.copy(compareReserveRules = it)) })
+                }
             }
             SecondaryButton(enabled = !invalid, onClick = { searched = true; found = StrategySearch.search(snapshot, settings, advanced = true) }) { Text("Расширенный подбор") }
         }
         if (searched && found == null) Text("Подходящих вариантов без дефицита не найдено")
         found?.let { choice ->
-            ResultCard(wide, "Лучший из рассчитанных · ${choice.examined} проверено", choice.result, settings, currency, baseline)
+            ResultCard(wide, "Результат подбора · проверено вариантов: ${choice.examined}", choice.result, settings, currency, baseline)
             Text(differences(settings, choice.settings, currency), style = MaterialTheme.typography.bodyMedium)
             val expense = choice.settings.expenses
             if (expense != null && expense != (settings.expenses ?: snapshot.expenses)) {
                 val isolated = remember(snapshot, settings, expense) {
                     StrategyForecast.calculate(snapshot, StrategySearch.withExpenses(snapshot, settings, expense))
                 }
-                ResultCard(wide, "Вклад изменения расходов", isolated, settings, currency, baseline,
+                ResultCard(wide, "Как влияет только изменение расходов", isolated, settings, currency, baseline,
                     "Текущие правила и расходы ${money(expense, currency)} в месяц")
             }
-            PrimaryButton(onClick = { open(choice.settings) }) { Text("Открыть как новый черновик") }
+            PrimaryButton(onClick = { open(choice.settings) }) { Text("Применить параметры к сценарию") }
         }
     }
 }
@@ -285,9 +297,9 @@ private fun reserveLabel(rule: ReserveRule) = when (rule) {
 }
 
 private fun money(value: Long, currency: Currency) = MoneyFormat.format(Money(value, currency))
-private fun orderLabel(order: DebtOrder) = when (order) {
-    DebtOrder.SAFETY -> "Защита"
-    DebtOrder.RATE -> "По ставке"
+internal fun orderLabel(order: DebtOrder) = when (order) {
+    DebtOrder.SAFETY -> "Большой платёж к остатку"
+    DebtOrder.RATE -> "Высокая ставка"
     DebtOrder.SMALLEST -> "Малый остаток"
     DebtOrder.MANUAL -> "Вручную"
 }
@@ -297,15 +309,21 @@ private fun goalLabel(goal: StrategyGoal) = when (goal) {
     StrategyGoal.INTEREST -> "Проценты"
 }
 private fun profileLabel(profile: FlexProfile) = when (profile) {
-    FlexProfile.COMFORT -> "Комфортный · расходы от 95 %, взнос от 100 %"
-    FlexProfile.MODERATE -> "Умеренный · расходы от 85 %, взнос от 75 %"
-    FlexProfile.AGGRESSIVE -> "Агрессивный · расходы от 70 %, взнос от 50 %"
+    FlexProfile.COMFORT -> "Комфортный"
+    FlexProfile.MODERATE -> "Умеренный"
+    FlexProfile.AGGRESSIVE -> "Агрессивный"
 }
 private fun rangeLabel(key: String) = when (key) {
     StrategySearch.EXPENSES -> "Расходы"
     StrategySearch.CONTRIBUTION -> "Взнос в резерв"
     else -> "Доля премии"
 }
+private fun rangeHelp(key: String) = when (key) {
+    StrategySearch.EXPENSES -> "В каких пределах можно менять обычные расходы за цикл. Возьми границы из своего бюджета. Минимальные расходы для паузы дохода сохраняются."
+    StrategySearch.CONTRIBUTION -> "Сколько ты готов пополнять в резерв за цикл. Укажи нижнюю и верхнюю границы месячного взноса."
+    else -> "Какую долю каждой премии можно направить на досрочку. Укажи границы от 0 до 100 %."
+}
+
 private fun differences(before: StrategySettings, after: StrategySettings, currency: Currency): String = buildList {
     if (before.reserveRule != after.reserveRule) add(reserveLabel(after.reserveRule))
     if (before.order != after.order) add(orderLabel(after.order))
