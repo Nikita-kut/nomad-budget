@@ -75,7 +75,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(
                 if (result.error == null) "Итог прогноза" else "Рассчитанная часть прогноза",
-                info = "Здесь показаны остатки на последнюю рассчитанную дату. Свободную сумму сверх неснижаемого остатка прогноз может распределить сразу. " +
+                info = "Здесь показаны остатки на последнюю рассчитанную дату. Свободную сумму сверх запаса на счетах «На жизнь» прогноз может распределить сразу. " +
                     "Первый период считается с сегодняшнего дня. Прогноз сверяет доходы и траты по итогам цикла. Временная нехватка денег до дня поступления в расчёте не видна. " +
                     "Проценты начисляются помесячно, поэтому банковский график может отличаться.",
             )
@@ -106,8 +106,8 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
                 if (result.hasPriority) {
                     add { m ->
                         val value = if (finish != null) "Закрыты" else amount(end.selectedDebt)
-                        val sub = if (finish != null) "Месяц закрытия — $finish" else "Остаток кредитов с ролью «Приоритет»"
-                        StatTile("Приоритетные долги", value, sub, m,
+                        val sub = if (finish != null) "Месяц закрытия — $finish" else "Остаток кредитов «В первую очередь»"
+                        StatTile("Долги «В первую очередь»", value, sub, m,
                             valueColor = if (finish != null) AppTheme.colors.good else AppTheme.colors.bad)
                     }
                 }

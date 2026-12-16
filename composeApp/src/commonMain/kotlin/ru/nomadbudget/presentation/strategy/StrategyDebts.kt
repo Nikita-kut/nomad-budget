@@ -7,19 +7,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.nomadbudget.domain.logic.DebtOrder
 import ru.nomadbudget.domain.logic.DebtRole
@@ -31,6 +24,7 @@ import ru.nomadbudget.domain.model.Money
 import ru.nomadbudget.presentation.components.SectionTitle
 import ru.nomadbudget.presentation.components.SelectionChip
 import ru.nomadbudget.presentation.components.Ui
+import ru.nomadbudget.presentation.format.CurrencyWords
 import ru.nomadbudget.presentation.format.MoneyFormat
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -38,12 +32,19 @@ import ru.nomadbudget.presentation.format.MoneyFormat
 fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change: (StrategySettings) -> Unit) {
     val debts = snapshot.debts.filter { !it.isClosed || it.isActiveIn(snapshot.period) }
     val ordered = if (settings.order == DebtOrder.MANUAL) debts.sortedWith(compareBy<Debt> { settings.loans[it.id]?.rank ?: Int.MAX_VALUE }.thenBy { it.name }) else debts
+    val priorityDebts = ordered.filter { (settings.loans[it.id]?.role ?: DebtRole.PRIORITY) == DebtRole.PRIORITY }
+    val previewOrder = when (settings.order) {
+        DebtOrder.SAFETY -> priorityDebts.sortedWith(compareByDescending<Debt> { it.monthlyPayment.minor.toDouble() / it.principalRemaining.minor.coerceAtLeast(1L) }.thenBy { it.id })
+        DebtOrder.RATE -> priorityDebts.sortedWith(compareByDescending<Debt> { it.ratePercent ?: 0.0 }.thenBy { it.id })
+        DebtOrder.SMALLEST -> priorityDebts.sortedWith(compareBy<Debt> { it.principalRemaining.minor }.thenBy { it.id })
+        DebtOrder.MANUAL -> priorityDebts
+    }
     fun update(id: String, loan: StrategyLoan) = change(settings.copy(loans = settings.loans + (id to loan)))
     Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
-        Text("Сначала проверь роли кредитов. Затем выбери, каким из них первым достанутся свободные деньги. Платежи по графику прогноз учитывает для всех кредитов.", style = MaterialTheme.typography.bodyMedium)
+        Text("Здесь выбирается, какие кредиты гасить досрочно и в каком порядке. Платежи по графику прогноз учитывает для всех кредитов автоматически.", style = MaterialTheme.typography.bodyMedium)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Очередь досрочки", info = "Как распределять деньги между кредитами одной роли. «Большой платёж к остатку» сначала берёт кредит с наибольшим отношением платежа к остатку долга. «Высокая ставка» начинает с самого дорогого по процентной ставке. «Малый остаток» начинает с ближайшего к закрытию по сумме долга. «Вручную» следует твоему порядку.")
+                SectionTitle("Порядок досрочки", info = "Как распределять свободные деньги между кредитами «В первую очередь».\n\n«Самый тяжёлый платёж» — у какого кредита обязательный платёж больше всего относителен к остатку долга.\n\n«Самая высокая ставка» — от самого дорогого кредита к самому дешёвому.\n\n«Меньший остаток» — от меньшего долга к большему.\n\n«Вручную» — по твоему порядку.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SelectionChip(orderLabel(DebtOrder.SAFETY), settings.order == DebtOrder.SAFETY) { change(settings.copy(order = DebtOrder.SAFETY)) }
                     SelectionChip(orderLabel(DebtOrder.RATE), settings.order == DebtOrder.RATE) { change(settings.copy(order = DebtOrder.RATE)) }
@@ -55,54 +56,80 @@ fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change
                         change(settings.copy(order = DebtOrder.MANUAL, loans = settings.loans + ranked))
                     }
                 }
+                Text(orderHint(settings.order), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (previewOrder.size > 1) {
+                    Text("Начальная очередь по текущим платежам: ${previewOrder.joinToString(" → ") { it.name }}", style = MaterialTheme.typography.bodySmall)
+                } else if (priorityDebts.size == 1) {
+                    Text("Свободные деньги пойдут на досрочку «${priorityDebts.single().name}».", style = MaterialTheme.typography.bodySmall)
+                }
                 if (debts.any { settings.loans[it.id]?.role == DebtRole.MORTGAGE }) {
-                    StrategySetting("Доля свободных денег на ипотеку", "Сколько свободных денег пойдёт на ипотеку после закрытия приоритетных долгов и достижения цели резерва. Остаток пойдёт в инвестиции. Это же значение можно менять в разделе «Капитал».") {
-                        StrategyDebtInt("Доля свободных денег на ипотеку, %", settings.mortgagePercent, 0..100) { change(settings.copy(mortgagePercent = it)) }
+                    StrategySetting("Доля свободных денег на ипотеку", "Какую часть свободных денег направить на досрочку ипотеки после закрытия приоритетных кредитов и набора цели резерва. Например, 50 %: половина пойдёт в ипотеку, половина — в инвестиции. Это же значение можно менять в разделе «Капитал».") {
+                        StrategyPercentSlider("Доля свободных денег на ипотеку", settings.mortgagePercent) { change(settings.copy(mortgagePercent = it)) }
                     }
                 }
             }
         }
         if (debts.isEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Text("Открытых кредитов нет", modifier = Modifier.padding(Ui.CardPadding), style = MaterialTheme.typography.bodyMedium)
+                Column(modifier = Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Открытых кредитов нет", style = MaterialTheme.typography.bodyMedium)
+                    Text("Добавь кредит в разделе «Кредиты», чтобы сравнить досрочку, резерв и инвестиции.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         ordered.forEachIndexed { index, debt ->
             val loan = settings.loans[debt.id] ?: StrategyLoan(rank = index)
+            val roleNote = when (loan.role) {
+                DebtRole.PRIORITY -> "Досрочные платежи идут сюда в первую очередь — после обязательных платежей и набора резерва по выбранному режиму."
+                DebtRole.MORTGAGE -> "Досрочка ипотеки начнётся после закрытия всех кредитов «В первую очередь» и набора цели резерва. Долю свободных денег задашь выше."
+                DebtRole.SCHEDULE -> "Досрочно этот кредит не гасим. Прогноз учитывает только обязательные платежи по графику."
+            }
+            val earlyNote = if (loan.reducePayment) {
+                "Срок не изменится, а обязательный платёж уменьшится. Это оценка — точный новый график рассчитает банк."
+            } else {
+                "Ежемесячный платёж останется прежним, а кредит закроется раньше. Обычно так переплата по процентам меньше."
+            }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth().padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(debt.name, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Остаток ${MoneyFormat.format(debt.principalRemaining)} · платёж ${MoneyFormat.format(debt.monthlyPayment)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    debt.ratePercent?.let { Text("Ставка ${MoneyFormat.formatPercentValue(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    snapshot.firstDue[debt.id]?.let { due ->
-                        Text("К оплате в первом месяце ${MoneyFormat.format(Money(due, debt.currency))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val summary = buildString {
+                        append("Остаток ${MoneyFormat.format(debt.principalRemaining)} · платёж ${MoneyFormat.format(debt.monthlyPayment)} в месяц")
+                        debt.ratePercent?.let { append(" · ставка ${MoneyFormat.formatPercentValue(it)}") }
                     }
-                    SectionTitle("Роль кредита", info = "«Приоритет» — кредит участвует в первой очереди досрочных платежей. «Ипотека» — досрочка начинается после закрытия приоритетных долгов и достижения цели резерва. «По графику» — прогноз учитывает только обязательные платежи.")
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    snapshot.firstDue[debt.id]?.takeIf { it > 0L }?.let { due ->
+                        Text("Осталось по графику в этом периоде: ${MoneyFormat.format(Money(due, debt.currency))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    SectionTitle("Как гасить", info = "«В первую очередь» — кредит получает свободные деньги на досрочку сразу после набора нужного резерва.\n\n«Ипотека» — досрочка начинается только после закрытия приоритетных кредитов и набора цели резерва.\n\n«Только по графику» — досрочно не гасим.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SelectionChip("Приоритет", loan.role == DebtRole.PRIORITY) { update(debt.id, loan.copy(role = DebtRole.PRIORITY)) }
+                        SelectionChip("В первую очередь", loan.role == DebtRole.PRIORITY) { update(debt.id, loan.copy(role = DebtRole.PRIORITY)) }
                         SelectionChip("Ипотека", loan.role == DebtRole.MORTGAGE) { update(debt.id, loan.copy(role = DebtRole.MORTGAGE)) }
-                        SelectionChip("По графику", loan.role == DebtRole.SCHEDULE) { update(debt.id, loan.copy(role = DebtRole.SCHEDULE)) }
+                        SelectionChip("Только по графику", loan.role == DebtRole.SCHEDULE) { update(debt.id, loan.copy(role = DebtRole.SCHEDULE)) }
                     }
+                    Text(roleNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (loan.role != DebtRole.SCHEDULE) {
-                        SectionTitle("После досрочки", info = "Выбери, что изменится после дополнительного платежа. «Сократить срок» сохраняет регулярный платёж, пока долг не погашен. «Снизить платёж» пересчитывает регулярный платёж для оставшегося срока. Это оценка, точный график рассчитывает банк.")
+                        SectionTitle("Что меняется после досрочки", info = "«Сократить срок» сохраняет обязательный платёж, пока долг не погашен. «Снизить платёж» пересчитывает обязательный платёж для оставшегося срока. Прогноз даёт оценку, точный график рассчитывает банк.")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             SelectionChip("Сократить срок", !loan.reducePayment) { update(debt.id, loan.copy(reducePayment = false)) }
                             SelectionChip("Снизить платёж", loan.reducePayment) { update(debt.id, loan.copy(reducePayment = true)) }
                         }
-                        StrategySetting("Досрочка с периода", "С какого бюджетного цикла можно делать досрочные платежи по этому кредиту. Период 1 начинается сегодня.") {
-                            StrategyDebtInt("Досрочка с периода", loan.fromMonth, 1..settings.months) { update(debt.id, loan.copy(fromMonth = it)) }
-                        }
-                        StrategySetting("Лимит досрочки", "Сколько максимум можно направить на этот кредит сверх платежа по графику за один период. Сумма указывается в валюте кредита. Без лимита прогноз использует свободные деньги в порядке очереди.") {
-                            StrategyDebtLimit("Лимит досрочки за период", loan.limit, debt.currency, { update(debt.id, loan.copy(limit = it)) })
-                        }
+                        Text(earlyNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        StrategyPair(
+                            first = {
+                                StrategySetting("Досрочка с периода", "С какого бюджетного цикла можно делать досрочные платежи по этому кредиту. Например, период 2 — начнём гасить досрочно со следующего месяца.") {
+                                    StrategyPeriodChoice("Досрочка с периода", snapshot, settings.months, loan.fromMonth) { update(debt.id, loan.copy(fromMonth = it)) }
+                                }
+                            },
+                            second = {
+                                StrategySetting("Лимит досрочки", "Максимум сверх платежа по графику, который можно направить на этот кредит за один период. Например, лимит 30 000 ${CurrencyWords.inCurrency(debt.currency)} при платеже 20 000 ${CurrencyWords.inCurrency(debt.currency)} в месяц позволит внести не больше 50 000 ${CurrencyWords.inCurrency(debt.currency)}. Без лимита используются все свободные деньги по очереди.") {
+                                    StrategyDebtLimit("Лимит досрочки за период", loan.limit, debt.currency, { update(debt.id, loan.copy(limit = it)) })
+                                }
+                            },
+                        )
                     }
                     if (settings.order == DebtOrder.MANUAL && loan.role != DebtRole.SCHEDULE) {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Приоритет ${index + 1}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Text("Место в очереди: ${index + 1}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             if (index > 0) SelectionChip("Выше", false) {
                                 val other = ordered[index - 1]
                                 val otherLoan = settings.loans[other.id] ?: StrategyLoan(rank = index - 1)
@@ -122,28 +149,10 @@ fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change
 }
 
 @Composable
-private fun StrategyDebtInt(label: String, value: Int, range: IntRange, change: (Int) -> Unit) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
-    val parsed = text.toIntOrNull()
-    OutlinedTextField(
-        value = text,
-        onValueChange = { next ->
-            text = next
-            next.toIntOrNull()?.takeIf { it in range }?.let(change)
-        },
-        label = { Text(label) },
-        singleLine = true,
-        isError = parsed == null || parsed !in range,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
 private fun StrategyDebtLimit(label: String, limit: Long?, currency: ru.nomadbudget.domain.model.Currency, change: (Long?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (limit == null) {
-            Text("Лимит: без ограничения", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Без ограничения: на кредит пойдут все свободные деньги по очереди.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SelectionChip("Задать лимит", false) { change(0L) }
         } else {
             StrategyAmount(label, limit, currency) { change(it.coerceAtLeast(0)) }

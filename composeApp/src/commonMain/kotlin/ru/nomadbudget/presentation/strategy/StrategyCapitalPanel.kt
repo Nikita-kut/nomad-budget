@@ -39,6 +39,7 @@ import ru.nomadbudget.presentation.components.InfoHint
 import ru.nomadbudget.presentation.components.Ui
 import ru.nomadbudget.presentation.format.AmountMask
 import ru.nomadbudget.presentation.format.DateFormat
+import ru.nomadbudget.presentation.format.CurrencyWords
 import ru.nomadbudget.presentation.format.MoneyFormat
 import ru.nomadbudget.presentation.theme.AppTheme
 
@@ -73,8 +74,8 @@ fun StrategyCapitalPanel(snapshot: StrategySnapshot, settings: StrategySettings,
                 }
                 if (comparisonDetails && hasMortgage) {
                     StrategySetting("Доля свободных денег на ипотеку", "В варианте «Ипотека и инвестиции» эта доля свободных денег идёт на досрочку ипотеки, остальное — в инвестиции.") {
-                        PercentField("Доля свободных денег на ипотеку, %", settings.mortgagePercent.toDouble(), 0.0..100.0) {
-                            change(settings.copy(mortgagePercent = it.toInt()))
+                        StrategyPercentSlider("Доля свободных денег на ипотеку", settings.mortgagePercent) {
+                            change(settings.copy(mortgagePercent = it))
                         }
                     }
                     val breakEven = remember(snapshot, settings) { StrategyCapital.breakEvenReturn(snapshot, settings) }
@@ -112,7 +113,7 @@ private fun CapitalCalculator(
         Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CapitalHeading(
                 "Выплаты из инвестиций",
-                "Показывает возможную ежемесячную выплату из портфеля. Сумма зависит от размера портфеля и ставки выплат. В деталях можно указать, как растёт портфель, сколько из него выводить и на какой доход ориентироваться.",
+                "Показывает возможную ежемесячную выплату из портфеля. Например, портфель 3 000 000 ${CurrencyWords.inCurrency(currency)} при ставке выплат 4 % в год даёт около 10 000 ${CurrencyWords.inCurrency(currency)} в месяц. В деталях можно указать рост портфеля, вывод выплат и желаемый доход.",
             )
             Metric("Выплата в месяц в конце прогноза", amount(payout, currency), emphasized = true)
             Metric("Капитал для цели", amount(target, currency))
@@ -133,22 +134,34 @@ private fun CapitalCalculator(
                     CapitalNote("Цель с учётом инфляции · ${targetStatus(realTargetMonth)}")
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StrategySetting("Инвестиции на сегодня", "Текущая стоимость портфеля, с которой начать прогноз. Возьми оценку из брокерского отчёта в базовой валюте. Если брокерский остаток уже входит в деньги «На жизнь» или в резерв, он уже учтён в капитале. Здесь укажи только стоимость портфеля вне этих остатков, чтобы деньги учитывались один раз.") {
-                        StrategyAmount("Инвестиции на сегодня", settings.invested, currency) { change(settings.copy(invested = it.coerceAtLeast(0L))) }
-                    }
-                    StrategySetting("Годовая доходность портфеля", "На сколько процентов в год, по твоему предположению, меняется стоимость портфеля с учётом дохода от него. Исходная ставка берётся из настроек приложения. Это допущение для сравнения. Ниже можно посмотреть несколько разных ставок.") {
-                        PercentField("Годовая доходность портфеля, %", settings.returnPercent, -100.0..100.0) { change(settings.copy(returnPercent = it)) }
-                    }
-                    StrategySetting("Годовая ставка выплат", "Какую долю стоимости портфеля считать годовой выплатой. Прогноз делит эту ставку на 12 для оценки выплаты за месяц.") {
-                        PercentField("Годовая ставка выплат, %", settings.payoutPercent, 0.0..100.0) { change(settings.copy(payoutPercent = it)) }
-                    }
-                    StrategySetting("Инфляция в год", "Ожидаемый рост цен за год. Используется, чтобы показывать будущие выплаты в сегодняшних деньгах.") {
-                        PercentField("Инфляция в год, %", settings.inflationPercent, -99.0..100.0) { change(settings.copy(inflationPercent = it)) }
-                    }
-                    StrategySetting("Желаемая выплата в месяц", "Какую сумму хочешь получать из инвестиций за месяц. Прогноз покажет необходимый для этой цели капитал при заданной ставке выплат.") {
+                    StrategyPair(
+                        first = {
+                            StrategySetting("Инвестиции на сегодня", "Текущая стоимость портфеля по брокерскому отчёту в базовой валюте. Например, в отчёте 500 000 ${CurrencyWords.inCurrency(currency)} — укажи 500 000 ${CurrencyWords.inCurrency(currency)}. Если этот брокерский счёт уже добавлен в приложение как «На жизнь» или «Резерв», он уже учтён: оставь 0, чтобы не посчитать деньги дважды.") {
+                                StrategyAmount("Инвестиции на сегодня", settings.invested, currency) { change(settings.copy(invested = it.coerceAtLeast(0L))) }
+                            }
+                        },
+                        second = {
+                            StrategySetting("Годовая доходность портфеля", "На сколько процентов в год, по твоему предположению, вырастет портфель. Например, 8 % годовых: 100 000 ${CurrencyWords.inCurrency(currency)} через год станут примерно 108 000 ${CurrencyWords.inCurrency(currency)}. Исходная ставка берётся из настроек приложения. Это допущение для сравнения, а не гарантия — ниже можно проверить другие ставки.") {
+                                PercentField("Годовая доходность портфеля, %", settings.returnPercent, -100.0..100.0) { change(settings.copy(returnPercent = it)) }
+                            }
+                        },
+                    )
+                    StrategyPair(
+                        first = {
+                            StrategySetting("Годовая ставка выплат", "Какую долю портфеля можно извлекать за год. Например, 4 % от портфеля 1 200 000 ${CurrencyWords.inCurrency(currency)} — около 4 000 ${CurrencyWords.inCurrency(currency)} в месяц. Прогноз делит годовую ставку на 12 для оценки месячной выплаты.") {
+                                PercentField("Годовая ставка выплат, %", settings.payoutPercent, 0.0..100.0) { change(settings.copy(payoutPercent = it)) }
+                            }
+                        },
+                        second = {
+                            StrategySetting("Инфляция в год", "Ожидаемый рост цен за год. Например, 6 %: через год 100 000 ${CurrencyWords.inCurrency(currency)} купят примерно столько же, сколько сегодня 94 000 ${CurrencyWords.inCurrency(currency)}. Используется, чтобы показать будущие выплаты в сегодняшних деньгах.") {
+                                PercentField("Инфляция в год, %", settings.inflationPercent, -99.0..100.0) { change(settings.copy(inflationPercent = it)) }
+                            }
+                        },
+                    )
+                    StrategySetting("Желаемая выплата в месяц", "Какую сумму хочешь получать из инвестиций за месяц. Например, 50 000 ${CurrencyWords.inCurrency(currency)} в месяц при ставке выплат 4 % потребуют портфеля около 15 000 000 ${CurrencyWords.inCurrency(currency)}. Прогноз покажет нужный капитал и срок достижения.") {
                         StrategyAmount("Желаемая выплата в месяц", settings.monthlyGoal, currency) { change(settings.copy(monthlyGoal = it.coerceAtLeast(0L))) }
                     }
-                    StrategySetting("Выводить выплаты", "Снимать рассчитанную выплату из портфеля в каждом периоде. Она уменьшает портфель и поступает на расходы в том же периоде. Остаток выплаты сохраняется на счёте «На жизнь».") {
+                    StrategySetting("Выводить выплаты", "Снимать рассчитанную выплату из портфеля в каждом периоде. Например, выплата 4 000 ${CurrencyWords.inCurrency(currency)} уменьшит портфель на 4 000 ${CurrencyWords.inCurrency(currency)} и поступит на счёт «На жизнь», где сможет пойти на расходы.") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ui.Gap)) {
                             Text("Выводить выплаты", modifier = Modifier.weight(1f))
                             Switch(checked = settings.withdraw, onCheckedChange = { change(settings.copy(withdraw = it)) })
