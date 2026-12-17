@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +50,7 @@ import ru.nomadbudget.presentation.format.rememberAmountTransformation
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, change: (StrategySettings) -> Unit) {
+fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, change: (StrategySettings) -> Unit, onShowResult: (() -> Unit)? = null) {
     val currency = snapshot.rates.base
     val monthlyReserveBase = (settings.essential ?: settings.expenses ?: snapshot.expenses).coerceAtLeast(0L) +
         snapshot.debts.filter { !it.isClosed && it.currency == currency }.sumOf { it.monthlyPayment.minor.coerceAtLeast(0L) }
@@ -67,8 +68,7 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
                     months = settings.floorMonths,
                     currency = currency,
                     monthlyExpense = monthlyReserveBase,
-                    onAmountChange = { change(settings.copy(floor = it, floorMonths = null)) },
-                    onMonthsChange = { change(settings.copy(floorMonths = it, floor = 0)) },
+                    onValueChange = { amount, months -> change(settings.copy(floor = amount, floorMonths = months)) },
                 )
             }
         }
@@ -146,6 +146,9 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
                     }
                 },
             )
+            if (settings.bonus > 0 && settings.bonusMonths.isEmpty()) {
+                Text("Премия пока не попадёт в прогноз: выбери хотя бы один период в поле «Месяцы премии».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             if (settings.bonus > 0) {
                 StrategySetting("Доля премии на досрочку", "Какую часть премии направить на досрочку. Например, 50 % от премии 100 000 ${CurrencyWords.inCurrency(currency)}: 50 000 ${CurrencyWords.inCurrency(currency)} пойдёт на досрочку по выбранной очереди, а 50 000 ${CurrencyWords.inCurrency(currency)} — в резерв до его цели.") {
                     StrategyPercentSlider("Доля премии на досрочку", settings.bonusDebtPercent) { change(settings.copy(bonusDebtPercent = it)) }
@@ -173,8 +176,7 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
                                 currency = currency,
                                 monthlyExpense = monthlyReserveBase,
                                 defaultMonths = 6,
-                                onAmountChange = { change(settings.copy(target = it, targetMonths = null)) },
-                                onMonthsChange = { change(settings.copy(targetMonths = it, target = 0)) },
+                                onValueChange = { amount, months -> change(settings.copy(target = amount, targetMonths = months)) },
                             )
                         }
                     },
@@ -227,6 +229,9 @@ fun StrategyInputs(snapshot: StrategySnapshot, settings: StrategySettings, chang
                     }
                 } else null,
             )
+        }
+        if (onShowResult != null) {
+            TextButton(onClick = onShowResult) { Text("Посмотреть прогноз →") }
         }
     }
 }

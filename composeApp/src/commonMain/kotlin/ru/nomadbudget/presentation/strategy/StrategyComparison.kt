@@ -86,7 +86,7 @@ internal fun StrategyComparison(
             SelectionChip("Режимы резерва", reserves) { reserves = true }
         }
         Text("Разницы в карточках показаны относительно текущего сценария. Можно выбрать, какой показатель важнее.", style = MaterialTheme.typography.bodySmall)
-        SectionTitle("Главная цель", info = "По какому показателю выбрать лучший вариант. «Платёж» — меньше сумма обязательных платежей на контрольных точках через 3, 6 и 12 месяцев. «Закрытие» — раньше погасить кредиты «В первую очередь». «Проценты» — меньше переплата банкам за весь срок. Например, если хочешь закрыть долги как можно скорее, выбери «Закрытие».")
+        SectionTitle("Главная цель", info = "По какому показателю выбрать лучший вариант. «Платёж» — меньше сумма обязательных платежей на контрольных точках через 3, 6 и 12 месяцев. «Закрытие» — раньше погасить кредиты «В первую очередь». «Проценты» — меньше переплата банкам за рассчитанный срок. Например, если хочешь закрыть долги как можно скорее, выбери «Закрытие».")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { StrategyGoal.entries.forEach { goal ->
             SelectionChip(goalLabel(goal), selected = settings.goal == goal, onClick = { change(settings.copy(goal = if (settings.goal == goal) null else goal)) })
         } }
@@ -285,7 +285,7 @@ private fun reserveLabel(rule: ReserveRule) = when (rule) {
 
 private fun money(value: Long, currency: Currency) = MoneyFormat.format(Money(value, currency))
 internal fun orderLabel(order: DebtOrder) = when (order) {
-    DebtOrder.SAFETY -> "Самый тяжёлый платёж"
+    DebtOrder.SAFETY -> "Быстрее освободить бюджет"
     DebtOrder.RATE -> "Самая высокая ставка"
     DebtOrder.SMALLEST -> "Меньший остаток"
     DebtOrder.MANUAL -> "Вручную"

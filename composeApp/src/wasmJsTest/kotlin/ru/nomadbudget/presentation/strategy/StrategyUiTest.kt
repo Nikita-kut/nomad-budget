@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -107,7 +108,7 @@ class StrategyUiTest {
         setContent {
             AppTheme {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    StrategyInputs(snapshot, settings.value) { settings.value = it }
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
                 }
             }
         }
@@ -129,22 +130,27 @@ class StrategyUiTest {
         val date = LocalDate(2026, 12, 15)
         val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
             0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
-        val settings = mutableStateOf(StrategySettings(target = 50000))
+        val settings = mutableStateOf(StrategySettings(targetMonths = 6))
         setContent {
             AppTheme {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    StrategyInputs(snapshot, settings.value) { settings.value = it }
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
                 }
             }
         }
-        onAllNodesWithText("В месяцах").onLast().performScrollTo().performClick()
-        assertEquals(6, settings.value.targetMonths)
-        assertEquals(0L, settings.value.target)
         val equivalent = "≈ ${MoneyFormat.format(Money(24000, Currency.RUB))} по текущим платежам · ${MoneyFormat.format(Money(4000, Currency.RUB))} в месяц"
-        onNodeWithText(equivalent, substring = true).assertExists()
+        onNodeWithText(equivalent, substring = true).performScrollTo().assertExists()
 
         onAllNodesWithText("Суммой").onLast().performScrollTo().performClick()
         assertEquals(null, settings.value.targetMonths)
+        assertEquals(24000L, settings.value.target)
+
+        onNodeWithText("Цель резерва, RUB").performScrollTo().performTextClearance()
+        onNodeWithText("Цель резерва, RUB").performTextInput("300")
+        assertEquals(30000L, settings.value.target)
+
+        onAllNodesWithText("В месяцах").onLast().performScrollTo().performClick()
+        assertEquals(8, settings.value.targetMonths)
         assertEquals(0L, settings.value.target)
     }
 
@@ -157,7 +163,7 @@ class StrategyUiTest {
         setContent {
             AppTheme {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    StrategyInputs(snapshot, settings.value) { settings.value = it }
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
                 }
             }
         }
@@ -192,7 +198,7 @@ class StrategyUiTest {
         setContent {
             AppTheme {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    StrategyDebts(snapshot, settings.value) { settings.value = it }
+                    StrategyDebts(snapshot, settings.value, change = { settings.value = it })
                 }
             }
         }
@@ -202,6 +208,78 @@ class StrategyUiTest {
         onNodeWithText("Досрочные платежи идут сюда в первую очередь — после обязательных платежей и набора резерва по выбранному режиму.").performScrollTo().assertExists()
         onNodeWithText("К оплате в первом месяце", substring = true).assertDoesNotExist()
         onNodeWithText("Осталось по графику в этом периоде: ${MoneyFormat.format(Money(15000, Currency.RUB))}").assertExists()
+    }
+
+    @Test
+    fun zeroMonthlyBaseKeepsAmountMode() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 0, 0, 0, emptyList(), emptyMap())
+        val settings = mutableStateOf(StrategySettings(target = 50000))
+        setContent {
+            AppTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
+                }
+            }
+        }
+        onAllNodesWithText("В месяцах").onLast().performScrollTo().assertIsNotEnabled()
+        assertEquals(50000L, settings.value.target)
+        assertEquals(null, settings.value.targetMonths)
+    }
+
+    @Test
+    fun bonusWithoutMonthsShowsWarning() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
+        val settings = mutableStateOf(StrategySettings(bonus = 100000))
+        setContent {
+            AppTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
+                }
+            }
+        }
+        onNodeWithText("Премия пока не попадёт в прогноз", substring = true).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun zeroCashIsShownInCalendarDetails() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val period = SalaryCycle.periodContaining(date, 5)
+        val snapshot = StrategySnapshot(date, period, RateTable(emptyList()),
+            0, 0, 10000, 4000, 0, 0, emptyList(), emptyMap())
+        val row = ru.nomadbudget.domain.logic.StrategyMonth(
+            period = period, income = 10000, expenses = 4000, payments = emptyList(),
+            nextPayment = 0, selectedDebt = 0, cash = 0, funds = 0, reserve = 6000, reserveChange = 0,
+            invested = 0, investedChange = 0, earnings = 0, payout = 0, fundChange = 0, phaseTwo = false,
+        )
+        setContent { AppTheme { StrategyMonthCard(snapshot, 0, row, ru.nomadbudget.domain.logic.DebtOrder.SAFETY) } }
+        onNodeWithText("15.12 – 04.01.2027").performClick()
+        onNodeWithText("${MoneyFormat.format(Money(0, Currency.RUB))} · нет свободного остатка").assertExists()
+    }
+
+    @Test
+    fun deficitWithReserveOffersQuickEnable() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 10000, 0, 4000, 0, 0, emptyList(), emptyMap())
+        val store = StrategyStore(InMemoryStore()) { "demo" }
+        setContent { AppTheme { StrategyEditor(snapshot, StrategySettings(income = 1000, expenses = 4000), false, "demo", store) } }
+        onNodeWithText("В резерве достаточно денег, чтобы покрыть нехватку, но его использование отключено.").assertExists()
+        onNodeWithText("Разрешить тратить резерв").performClick()
+        onNodeWithText("Разрешить тратить резерв").assertDoesNotExist()
+    }
+
+    @Test
+    fun insufficientReserveDoesNotPromiseFullCoverage() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 1000, 0, 4000, 0, 0, emptyList(), emptyMap())
+        val store = StrategyStore(InMemoryStore()) { "demo" }
+        setContent { AppTheme { StrategyEditor(snapshot, StrategySettings(income = 1000, expenses = 4000), false, "demo", store) } }
+        onNodeWithText("Разрешить тратить резерв").assertDoesNotExist()
     }
 
     @Test

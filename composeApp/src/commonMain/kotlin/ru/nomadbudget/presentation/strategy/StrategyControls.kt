@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -18,12 +19,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,28 +72,28 @@ internal fun StrategyAmountOrMonths(
     currency: Currency,
     monthlyExpense: Long,
     defaultMonths: Int = 3,
-    onAmountChange: (Long) -> Unit,
-    onMonthsChange: (Int?) -> Unit,
+    onValueChange: (amount: Long, months: Int?) -> Unit,
 ) {
+    val monthly = monthlyExpense.coerceAtLeast(0L)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            SelectionChip("В месяцах", months != null) {
-                if (months == null) {
-                    onAmountChange(0L)
-                    onMonthsChange(defaultMonths)
+            SelectionChip("В месяцах", months != null, enabled = monthly > 0L || months != null) {
+                if (months == null && monthly > 0L) {
+                    val converted = if (amount > 0L) {
+                        (amount.toDouble() / monthly).roundToInt().coerceIn(1, 120)
+                    } else defaultMonths
+                    onValueChange(0L, converted)
                 }
             }
             SelectionChip("Суммой", months == null) {
                 if (months != null) {
-                    onMonthsChange(null)
-                    onAmountChange(0L)
+                    onValueChange(months.toLong() * monthly, null)
                 }
             }
         }
         if (months != null) {
-            StrategyMonthCount("На сколько месяцев хватит", months, 1..120) { onMonthsChange(it) }
-            val monthly = monthlyExpense.coerceAtLeast(0L)
+            StrategyMonthCount("На сколько месяцев хватит", months, 1..120) { onValueChange(0L, it) }
             if (monthly > 0L) {
                 Text(
                     "≈ ${MoneyFormat.format(Money(months.toLong() * monthly, currency))} по текущим платежам · ${MoneyFormat.format(Money(monthly, currency))} в месяц (минимальные расходы и платежи по кредитам; после закрытия кредита база уменьшается)",
@@ -105,7 +108,7 @@ internal fun StrategyAmountOrMonths(
                 )
             }
         } else {
-            StrategyAmount(label, amount, currency) { onAmountChange(it.coerceAtLeast(0L)) }
+            StrategyAmount(label, amount, currency) { onValueChange(it.coerceAtLeast(0L), null) }
         }
     }
 }
@@ -218,6 +221,13 @@ private fun StrategyChoice(
     change: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val itemHeightPx = with(density) { 48.dp.roundToPx() }
+    val selectedIndex = options.indexOfFirst { labelFor(it) == selected }
+    LaunchedEffect(expanded) {
+        if (expanded) scrollState.scrollTo(selectedIndex.coerceAtLeast(0) * itemHeightPx)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
@@ -228,7 +238,7 @@ private fun StrategyChoice(
                 Text(selected, modifier = Modifier.weight(1f))
                 Icon(AppIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 360.dp), scrollState = scrollState) {
                 for (option in options) {
                     DropdownMenuItem(text = { Text(labelFor(option)) }, onClick = { expanded = false; change(option) })
                 }
