@@ -124,7 +124,7 @@ internal fun StrategyEditor(
                             val gap = MoneyFormat.format(Money(result.deficit, snapshot.rates.base))
                             Text("Прогноз остановился. На расходы и обязательные платежи за $dates не хватает $gap.",
                                 Modifier.testTag(StrategyTags.ERROR), color = MaterialTheme.colorScheme.error)
-                            if (!settings.useReserve && snapshot.reserve > 0L) {
+                            if (!settings.useReserve && snapshot.reserve >= result.deficit) {
                                 Text("В резерве достаточно денег, чтобы покрыть нехватку, но его использование отключено.", style = MaterialTheme.typography.bodySmall)
                                 SecondaryButton(onClick = { change(settings.copy(useReserve = true)) }) { Text("Разрешить тратить резерв") }
                             }

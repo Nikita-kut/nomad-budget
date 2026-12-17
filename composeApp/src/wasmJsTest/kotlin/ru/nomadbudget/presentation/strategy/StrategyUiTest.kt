@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -210,6 +211,24 @@ class StrategyUiTest {
     }
 
     @Test
+    fun zeroMonthlyBaseKeepsAmountMode() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 0, 10000, 0, 0, 0, emptyList(), emptyMap())
+        val settings = mutableStateOf(StrategySettings(target = 50000))
+        setContent {
+            AppTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    StrategyInputs(snapshot, settings.value, change = { settings.value = it })
+                }
+            }
+        }
+        onAllNodesWithText("В месяцах").onLast().performScrollTo().assertIsNotEnabled()
+        assertEquals(50000L, settings.value.target)
+        assertEquals(null, settings.value.targetMonths)
+    }
+
+    @Test
     fun bonusWithoutMonthsShowsWarning() = runComposeUiTest {
         val date = LocalDate(2026, 12, 15)
         val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
@@ -238,7 +257,7 @@ class StrategyUiTest {
         )
         setContent { AppTheme { StrategyMonthCard(snapshot, 0, row, ru.nomadbudget.domain.logic.DebtOrder.SAFETY) } }
         onNodeWithText("15.12 – 04.01.2027").performClick()
-        onNodeWithText("${MoneyFormat.format(Money(0, Currency.RUB))} · всё распределено").assertExists()
+        onNodeWithText("${MoneyFormat.format(Money(0, Currency.RUB))} · нет свободного остатка").assertExists()
     }
 
     @Test
@@ -250,6 +269,16 @@ class StrategyUiTest {
         setContent { AppTheme { StrategyEditor(snapshot, StrategySettings(income = 1000, expenses = 4000), false, "demo", store) } }
         onNodeWithText("В резерве достаточно денег, чтобы покрыть нехватку, но его использование отключено.").assertExists()
         onNodeWithText("Разрешить тратить резерв").performClick()
+        onNodeWithText("Разрешить тратить резерв").assertDoesNotExist()
+    }
+
+    @Test
+    fun insufficientReserveDoesNotPromiseFullCoverage() = runComposeUiTest {
+        val date = LocalDate(2026, 12, 15)
+        val snapshot = StrategySnapshot(date, SalaryCycle.periodContaining(date, 5), RateTable(emptyList()),
+            0, 1000, 0, 4000, 0, 0, emptyList(), emptyMap())
+        val store = StrategyStore(InMemoryStore()) { "demo" }
+        setContent { AppTheme { StrategyEditor(snapshot, StrategySettings(income = 1000, expenses = 4000), false, "demo", store) } }
         onNodeWithText("Разрешить тратить резерв").assertDoesNotExist()
     }
 

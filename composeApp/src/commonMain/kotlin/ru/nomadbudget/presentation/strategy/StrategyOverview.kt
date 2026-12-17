@@ -98,7 +98,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
             val finish = result.finish?.let { DateFormat.monthYear(rows[it - 1].period.start) }
             val tiles: List<@Composable (Modifier) -> Unit> = buildList {
                 add { m ->
-                    StatTile("Капитал в конце срока", amount(end.liquid), "На жизнь, резерв и инвестиции", m.testTag(StrategyTags.RESULT), accent = true, info = "Сумма денег на жизнь, резерва и стоимости инвестиций. Копилки учитываются отдельно. Сколько прогноз оставляет на жизнь, видно ниже в составе капитала.")
+                    StatTile("Деньги и инвестиции", amount(end.liquid), "На жизнь, резерв и инвестиции на дату прогноза", m.testTag(StrategyTags.RESULT), accent = true, info = "Сумма денег на жизнь, резерва и стоимости инвестиций без копилок и долгов. Сколько прогноз оставляет на жизнь, видно ниже в составе капитала.")
                 }
                 add { m ->
                     StatTile("Обязательный платёж", if (end.nextPayment == 0L) "Нет" else amount(end.nextPayment),
@@ -124,7 +124,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
                 Card(Modifier.fillMaxWidth().testTag(StrategyTags.ZERO_CASH)) {
                     Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("На текущих счетах может не остаться свободных денег", style = MaterialTheme.typography.titleSmall, color = AppTheme.colors.warning)
-                        Text("В периоде ${DateFormat.monthYear(zeroPeriod.start)} прогноз направляет все свободные деньги в долги, резерв или инвестиции. Если нужен запас под рукой, задай сумму в поле «Запас на счетах „На жизнь“».", style = MaterialTheme.typography.bodySmall)
+                        Text("В периоде ${DateFormat.monthYear(zeroPeriod.start)} свободные деньги полностью уходят на расходы, долги, резерв или инвестиции. Если нужен запас под рукой, задай сумму в поле «Запас на счетах „На жизнь“».", style = MaterialTheme.typography.bodySmall)
                         if (onInputs != null) TextButton(onClick = onInputs) { Text("Задать запас на счетах →") }
                     }
                 }
@@ -255,7 +255,7 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                 }
                 HorizontalDivider()
                 SectionTitle("Остатки на конец периода")
-                Metric("На жизнь", if (row.cash == 0L) "${amount(0L)} · всё распределено" else amount(row.cash), if (row.cash == 0L) AppTheme.colors.warning else balanceColor(row.cash))
+                Metric("На жизнь", if (row.cash == 0L) "${amount(0L)} · нет свободного остатка" else amount(row.cash), if (row.cash == 0L) AppTheme.colors.warning else balanceColor(row.cash))
                 if (row.funds != 0L) Metric("Копилки", amount(row.funds))
                 if (row.invested != 0L) Metric("Инвестиции", amount(row.invested))
                 Metric("Резерв", if (row.reserve == 0L) "Пусто" else amount(row.reserve))

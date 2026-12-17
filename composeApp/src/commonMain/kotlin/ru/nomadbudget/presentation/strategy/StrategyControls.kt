@@ -78,9 +78,9 @@ internal fun StrategyAmountOrMonths(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            SelectionChip("В месяцах", months != null) {
-                if (months == null) {
-                    val converted = if (amount > 0L && monthly > 0L) {
+            SelectionChip("В месяцах", months != null, enabled = monthly > 0L || months != null) {
+                if (months == null && monthly > 0L) {
+                    val converted = if (amount > 0L) {
                         (amount.toDouble() / monthly).roundToInt().coerceIn(1, 120)
                     } else defaultMonths
                     onValueChange(0L, converted)
@@ -226,7 +226,7 @@ private fun StrategyChoice(
     val itemHeightPx = with(density) { 48.dp.roundToPx() }
     val selectedIndex = options.indexOfFirst { labelFor(it) == selected }
     LaunchedEffect(expanded) {
-        if (expanded && selectedIndex > 0) scrollState.scrollTo(selectedIndex * itemHeightPx)
+        if (expanded) scrollState.scrollTo(selectedIndex.coerceAtLeast(0) * itemHeightPx)
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
