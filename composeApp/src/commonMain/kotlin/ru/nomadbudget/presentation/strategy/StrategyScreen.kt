@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,8 +54,10 @@ private enum class Page(val title: String) {
 
 object StrategyTags {
     const val HEADER = "strategy-header"
+    const val TABS = "strategy-tabs"
     const val RESULT = "strategy-result"
     const val ERROR = "strategy-error"
+    const val ZERO_CASH = "strategy-zero-cash"
 }
 
 @Composable
@@ -112,11 +115,6 @@ internal fun StrategyEditor(
                     previous?.let { old ->
                         TextButton(onClick = { name = old.first; settings = old.second; previous = null }) { Text("Вернуть предыдущие параметры") }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Page.entries.forEach { tab ->
-                            SelectionChip(tab.title, page == tab) { page = tab }
-                        }
-                    }
                     snapshot.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     result.error?.let { error ->
                         if (result.deficit > 0) {
@@ -126,6 +124,10 @@ internal fun StrategyEditor(
                             val gap = MoneyFormat.format(Money(result.deficit, snapshot.rates.base))
                             Text("Прогноз остановился. На расходы и обязательные платежи за $dates не хватает $gap.",
                                 Modifier.testTag(StrategyTags.ERROR), color = MaterialTheme.colorScheme.error)
+                            if (!settings.useReserve && snapshot.reserve > 0L) {
+                                Text("В резерве достаточно денег, чтобы покрыть нехватку, но его использование отключено.", style = MaterialTheme.typography.bodySmall)
+                                SecondaryButton(onClick = { change(settings.copy(useReserve = true)) }) { Text("Разрешить тратить резерв") }
+                            }
                             if (page != Page.INPUTS) {
                                 TextButton(onClick = { page = Page.INPUTS }) { Text("Проверить доходы и расходы") }
                             }
@@ -135,10 +137,19 @@ internal fun StrategyEditor(
                     }
                 }
             }
+            stickyHeader {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth().testTag(StrategyTags.TABS)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                        Page.entries.forEach { tab ->
+                            SelectionChip(tab.title, page == tab) { page = tab }
+                        }
+                    }
+                }
+            }
             when (page) {
                 Page.OVERVIEW -> strategyOverview(snapshot, result, wide, onInputs = { page = Page.INPUTS })
-                Page.INPUTS -> item { StrategyInputs(snapshot, settings, change) }
-                Page.DEBTS -> item { StrategyDebts(snapshot, settings, change) }
+                Page.INPUTS -> item { StrategyInputs(snapshot, settings, change, onShowResult = { page = Page.OVERVIEW }) }
+                Page.DEBTS -> item { StrategyDebts(snapshot, settings, change, onShowResult = { page = Page.OVERVIEW }) }
                 Page.CAPITAL -> item { StrategyCapitalPanel(snapshot, settings, change) }
                 Page.COMPARE -> item {
                     StrategyComparison(snapshot, settings, result, saved, wide, change) {

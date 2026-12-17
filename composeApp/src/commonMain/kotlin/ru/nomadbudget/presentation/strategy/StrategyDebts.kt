@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +30,7 @@ import ru.nomadbudget.presentation.format.MoneyFormat
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change: (StrategySettings) -> Unit) {
+fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change: (StrategySettings) -> Unit, onShowResult: (() -> Unit)? = null) {
     val debts = snapshot.debts.filter { !it.isClosed || it.isActiveIn(snapshot.period) }
     val ordered = if (settings.order == DebtOrder.MANUAL) debts.sortedWith(compareBy<Debt> { settings.loans[it.id]?.rank ?: Int.MAX_VALUE }.thenBy { it.name }) else debts
     val priorityDebts = ordered.filter { (settings.loans[it.id]?.role ?: DebtRole.PRIORITY) == DebtRole.PRIORITY }
@@ -144,6 +145,9 @@ fun StrategyDebts(snapshot: StrategySnapshot, settings: StrategySettings, change
                     }
                 }
             }
+        }
+        if (onShowResult != null) {
+            TextButton(onClick = onShowResult) { Text("Посмотреть прогноз →") }
         }
     }
 }

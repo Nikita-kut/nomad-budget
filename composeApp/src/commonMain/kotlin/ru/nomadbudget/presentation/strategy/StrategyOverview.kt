@@ -10,6 +10,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
             val finish = result.finish?.let { DateFormat.monthYear(rows[it - 1].period.start) }
             val tiles: List<@Composable (Modifier) -> Unit> = buildList {
                 add { m ->
-                    StatTile("На жизнь, резерв и инвестиции", amount(end.liquid), "Сумма трёх остатков на дату прогноза", m.testTag(StrategyTags.RESULT), accent = true, info = "Сумма денег на жизнь, резерва и стоимости инвестиций. Копилки учитываются отдельно. Сколько прогноз оставляет на жизнь, видно ниже в составе капитала.")
+                    StatTile("Капитал в конце срока", amount(end.liquid), "На жизнь, резерв и инвестиции", m.testTag(StrategyTags.RESULT), accent = true, info = "Сумма денег на жизнь, резерва и стоимости инвестиций. Копилки учитываются отдельно. Сколько прогноз оставляет на жизнь, видно ниже в составе капитала.")
                 }
                 add { m ->
                     StatTile("Обязательный платёж", if (end.nextPayment == 0L) "Нет" else amount(end.nextPayment),
@@ -118,6 +119,16 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
                 }
             }
             TileRow(wide, tiles)
+            if (result.error == null && rows.any { it.cash == 0L }) {
+                val zeroPeriod = rows.first { it.cash == 0L }.period
+                Card(Modifier.fillMaxWidth().testTag(StrategyTags.ZERO_CASH)) {
+                    Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("На текущих счетах может не остаться свободных денег", style = MaterialTheme.typography.titleSmall, color = AppTheme.colors.warning)
+                        Text("В периоде ${DateFormat.monthYear(zeroPeriod.start)} прогноз направляет все свободные деньги в долги, резерв или инвестиции. Если нужен запас под рукой, задай сумму в поле «Запас на счетах „На жизнь“».", style = MaterialTheme.typography.bodySmall)
+                        if (onInputs != null) TextButton(onClick = onInputs) { Text("Задать запас на счетах →") }
+                    }
+                }
+            }
         }
     }
     item {
@@ -137,7 +148,7 @@ internal fun LazyListScope.strategyOverview(snapshot: StrategySnapshot, result: 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Ui.CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionTitle("Из чего складывается капитал", info = "Из денег на счетах, копилок, резерва и инвестиций вычитается остаток всех долгов. В расчёт входят только активы, указанные в приложении и сценарии.")
-                if (end.cash != 0L) Metric("На жизнь", amount(end.cash), balanceColor(end.cash))
+                Metric("На жизнь", amount(end.cash), if (end.cash == 0L) AppTheme.colors.warning else balanceColor(end.cash))
                 if (end.reserve != 0L) Metric("Резерв", amount(end.reserve))
                 if (end.invested != 0L) Metric("Инвестиции с условной доходностью", amount(end.invested))
                 if (end.funds != 0L) Metric("Копилки", amount(end.funds))
@@ -244,7 +255,7 @@ internal fun StrategyMonthCard(snapshot: StrategySnapshot, index: Int, row: Stra
                 }
                 HorizontalDivider()
                 SectionTitle("Остатки на конец периода")
-                if (row.cash != 0L) Metric("На жизнь", amount(row.cash), balanceColor(row.cash))
+                Metric("На жизнь", if (row.cash == 0L) "${amount(0L)} · всё распределено" else amount(row.cash), if (row.cash == 0L) AppTheme.colors.warning else balanceColor(row.cash))
                 if (row.funds != 0L) Metric("Копилки", amount(row.funds))
                 if (row.invested != 0L) Metric("Инвестиции", amount(row.invested))
                 Metric("Резерв", if (row.reserve == 0L) "Пусто" else amount(row.reserve))
